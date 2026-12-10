@@ -20,3 +20,28 @@ test('reference audio and patch pickers can both be opened with the keyboard',as
  await page.goto('/reference.html');
  for(const id of ['reference-file','patch-file']){const chooser=page.waitForEvent('filechooser');await page.locator(`[data-file-for="${id}"]`).press('Enter');const file=await chooser;expect(await file.element().getAttribute('id')).toBe(id);await file.setFiles([]);}
 });
+
+test('desktop viewports and reference lab load with zero console errors or warnings and unclipped matrix headers',async({page})=>{
+ for(const viewport of [{width:1440,height:900},{width:1280,height:800}]){
+  const pageErrors=[],consoleIssues=[],failedRequests=[];
+  page.on('pageerror',e=>pageErrors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')consoleIssues.push(`${m.type()}: ${m.text()}`);});
+  page.on('response',r=>{if(r.status()>=400)failedRequests.push(`${r.status()} ${r.url()}`);});
+  await page.setViewportSize(viewport);
+  await page.goto('/');
+  const layout=await page.evaluate(()=>{
+   const clippedCols=[...document.querySelectorAll('.matrix-col')].filter(el=>el.scrollHeight>el.clientHeight+1).map(el=>el.textContent.trim());
+   return {overflow:document.documentElement.scrollWidth-window.innerWidth,clippedCols};
+  });
+  expect(layout.overflow).toBeLessThanOrEqual(0);
+  expect(layout.clippedCols).toEqual([]);
+  await page.goto('/reference.html');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(pageErrors).toEqual([]);
+  expect(consoleIssues).toEqual([]);
+  expect(failedRequests).toEqual([]);
+  page.removeAllListeners('pageerror');
+  page.removeAllListeners('console');
+  page.removeAllListeners('response');
+ }
+});
