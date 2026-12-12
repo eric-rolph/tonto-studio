@@ -55,10 +55,11 @@ export function bindMidiInputs(engine) {
         engine.sustainPedal(false, owner);
         engine.dropNotes(key => String(key).startsWith(owner + '-'));
       }
-      if (n === 121) { engine.sustainPedal(false, owner); engine.set('bend', 0); engine.set('expression', 0); }
+      const modTarget = Object.hasOwn(engine.params, 'expression') ? 'expression' : 'mod';
+      if (n === 121) { engine.sustainPedal(false, owner); engine.set('bend', 0); engine.set(modTarget, 0); }
       const useDefault = engine.dispatchEvent(new CustomEvent('midicc', {cancelable:true, detail:{device:input.id,name:input.name,channel,cc:n,value:v}}));
       if (useDefault) {
-        if (n === 1 || n === 11) engine.set('expression', v / 127);
+        if (n === 1 || n === 11) engine.set(modTarget, v / 127);
         if (n === 7) engine.set('master', v / 127);
       }
       engine.dispatchEvent(new Event('control'));

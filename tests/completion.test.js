@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {Engine} from '../public/engine.js';
 import {Tape} from '../public/tape.js';
-import {describeMidi, midiSelection} from '../public/midi-input.js';
+import {bindMidiInputs, describeMidi, midiSelection} from '../public/midi-input.js';
 import {fitTracking, offsetAtPitch} from '../public/calibration-fit.js';
 const input = (id, name=id) => ({id, name, state:'connected'});
 const fixture = () => {const engine=new Engine(),a=input('A'),b=input('B');engine.midiAccess={inputs:new Map([['A',a],['B',b]])};engine.bindMidi();return {engine,a,b};};
@@ -49,4 +50,49 @@ test('microphone switching discards late streams and Stop cancels pending permis
  const first=engine.microphone('A');await Promise.resolve();const second=engine.microphone('B');await Promise.resolve();pending.get('B')(b);assert.equal(await second,true);pending.get('A')(a);assert.equal(await first,false);
  assert.equal(engine.micStream,b);assert.equal(a.track.stopped,true);assert.deepEqual(connected,['B']);
  const third=engine.microphone('C');await Promise.resolve();engine.stopMicrophone();pending.get('C')(c);assert.equal(await third,false);assert.equal(b.track.stopped,true);assert.equal(c.track.stopped,true);assert.equal(engine.micStream,null);assert.equal(engine.micPending,false);
+});
+
+test('MIDI mod wheel, expression, reset all controllers and mod fallback work',()=>{
+ const {engine,a}=fixture();
+ const sharp=describeMidi([144,61,100]),cc=describeMidi([176,1,127]);
+ assert.equal(sharp.text,'C♯4 · velocity 100');assert.equal(cc.text,'CC 1 · 127');
+ a.onmidimessage({data:[176,1,127]});assert.equal(engine.params.expression,1);
+ a.onmidimessage({data:[176,11,64]});assert.ok(Math.abs(engine.params.expression-64/127)<1e-6);
+ a.onmidimessage({data:[224,127,127]});assert.ok(engine.params.bend>1.9);
+ a.onmidimessage({data:[176,64,127]});assert.equal(engine.sustain,true);
+ a.onmidimessage({data:[176,121,0]});assert.equal(engine.params.expression,0);assert.equal(engine.params.bend,0);assert.equal(engine.sustain,false);
+ const modInput=input('M'),modEngine=new EventTarget();
+ modEngine.params={mod:0,bend:0,master:.6};
+ modEngine.set=(k,v)=>{modEngine.params[k]=v;};
+ modEngine.sustainPedal=()=>{};modEngine.dropNotes=()=>{};
+ modEngine.midiAccess={inputs:new Map([['M',modInput]])};
+ bindMidiInputs(modEngine);
+ modInput.onmidimessage({data:[176,1,127]});assert.equal(modEngine.params.mod,1);
+ modInput.onmidimessage({data:[176,11,64]});assert.ok(Math.abs(modEngine.params.mod-64/127)<1e-6);
+ modInput.onmidimessage({data:[224,127,127]});assert.ok(modEngine.params.bend>1.9);
+ modInput.onmidimessage({data:[176,121,0]});assert.equal(modEngine.params.mod,0);assert.equal(modEngine.params.bend,0);
+});
+
+test('security headers define Permissions-Policy and Content-Security-Policy compatible with TONTO assets',()=>{
+ const headers=readFileSync(new URL('../public/_headers',import.meta.url),'utf8');
+ assert.match(headers,/^\s*X-Content-Type-Options:\s*nosniff$/m);
+ assert.match(headers,/^\s*X-Frame-Options:\s*DENY$/m);
+ assert.match(headers,/^\s*Referrer-Policy:\s*strict-origin-when-cross-origin$/m);
+ assert.match(headers,/^\s*Permissions-Policy:\s*microphone=\(self\), midi=\(self\), camera=\(\)$/m);
+ const cspMatch=headers.match(/^\s*Content-Security-Policy:\s*(.+)$/m);
+ assert.ok(cspMatch,'expected Content-Security-Policy header');
+ const directives=cspMatch[1].split(';').map(s=>s.trim()).filter(Boolean);
+ assert.deepEqual(directives,[
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+ ]);
 });
