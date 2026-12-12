@@ -78,7 +78,7 @@ $('#preset').onchange=()=>{const entry=studioLibrary.find(e=>'library:'+e.id===$
 window.addEventListener('storage',e=>{if(e.key!=='tonto-patches')return;try{const current=$('#preset').value;users=Object.create(null);for(const [name,p]of Object.entries(JSON.parse(e.newValue||'{}')))try{users[name]={...validatePatch(p),...(p.library?{library:p.library}:{})};}catch{}fillPresets();$('#preset').value=current;}catch{}});
 function writeMemories(next){const current=$('#preset').value;localStorage.setItem('tonto-patches',JSON.stringify(next));users=next;fillPresets();$('#preset').value=current;}
 $('#save-patch').onclick=safe(()=>{const requested=prompt('Name this patch:','My patch');if(!requested?.trim())return;engine.stopPerformance?.();const name=uniqueName(cleanName(requested),users),next=Object.assign(Object.create(null),users,{[name]:validatePatch(engine.state)});writeMemories(next);$('#preset').value='user:'+name;$('#preset-note').textContent='Saved in this browser.';status('Patch saved.');});
-setupLibrary({studio:'tonto-studio',entries:studioLibrary,getSaved:()=>users,writeSaved:writeMemories,capture:()=>{engine.stopPerformance?.();return validatePatch(engine.state);},validate:validatePatch,convertArp:arpToTonto,routeName:id=>ports[id]?fullName(id):id,load:entry=>{load(entry.patch,entry.description+' '+entry.play,!entry.user&&entry.mode!=='Performance');$('#preset').value=entry.user?'user:'+entry.name:entry.id.startsWith('studio-')?entry.name:entry.id.startsWith('reference-')?'reference:'+entry.id.slice(10):'library:'+entry.id;}});
+setupLibrary({studio:'tonto-studio',entries:studioLibrary,getSaved:()=>users,writeSaved:writeMemories,capture:()=>{engine.stopPerformance?.();return validatePatch(engine.state);},validate:validatePatch,convertArp:arpToTonto,routeName:id=>ports[id]?fullName(id):id,userLoadNote:'Loads the saved settings and phrase.',load:entry=>{load(entry.patch,entry.description+' '+entry.play,!entry.user&&entry.mode!=='Performance');$('#preset').value=entry.user?'user:'+entry.name:entry.id.startsWith('studio-')?entry.name:entry.id.startsWith('reference-')?'reference:'+entry.id.slice(10):'library:'+entry.id;}});
 $('#export-patch').onclick=()=>download(new Blob([JSON.stringify(engine.state,null,2)],{type:'application/json'}),'tonto-patch.json');
 function importArp(raw){const p=freshPatch();p.params['moog.level']=0;p.params['arp.level']=.7;for(const [k,v]of Object.entries(raw.params||{}))if(controls['arp.'+k])p.params['arp.'+k]=v;for(const [d,s]of Object.entries(raw.routes||{}))if(ports['arp.'+d]?.direction==='input'&&ports['arp.'+s]?.direction==='output')p.routes['arp.'+d]='arp.'+s;return validatePatch(p);}
 $('#import-patch').onchange=safe(async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;if(file.size>16000000)throw new Error('Choose a patch file smaller than 16 MB.');const data=JSON.parse(await file.text());if(!data.params||!data.routes)throw new Error('Choose a TONTO or 2600 Studio patch JSON file.');const isArp=Object.keys(data.params).some(k=>k==='v1coarse'||k==='cutoff');load(isArp?importArp(data):validatePatch(data),isArp?'Imported from 2600 Studio.':'Imported patch.');});
@@ -115,8 +115,8 @@ window.addEventListener('beforeunload',e=>{if(tape.takes.length||tape.recording)
 fillPresets();load(presets[0].patch,presets[0].note);status('Choose a patch, start audio, and play a key.');
 if(['localhost','127.0.0.1'].includes(location.hostname))window.studio={engine,tape,patchBay,ports,controls};
 
-const performanceUI=setupPerformance({engine,root:$('#performance-memory'),power,safe,status,syncControls:sync,format:fmt});
-const history=setupHistory({engine,load,status});
+const performanceUI=setupPerformance({engine,root:$('#performance-memory'),power,safe,status,syncControls:sync,format:fmt,controls,families,midiStorageKey:'tonto-midi-mappings',midiDefaultTarget:'moog.cutoff'});
+const history=setupHistory({engine,load,status,mountSelector:'.patch-memory',hint:'Controls, cables, matrix & performance loop'});
 if(window.studio)Object.assign(window.studio,{performanceUI,history});
 
 
@@ -124,9 +124,9 @@ setupRecovery({app:'tonto-studio',engine,tape,getPatch:()=>engine.state,loadPatc
 
 setupTapeEditing({tape});
 
-setupPerformanceEditor({engine,performanceUI,status});
+setupPerformanceEditor({engine,performanceUI,status,controls});
 
-setupParts({engine,performanceUI,status});
+setupParts({engine,performanceUI,status,controls});
 setupTransport({engine,tape,performanceUI,power,safe,status});
 
 setupOutput({engine,power,safe,status});
