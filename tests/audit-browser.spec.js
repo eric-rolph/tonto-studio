@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 test.beforeEach(async({page})=>{await page.goto('/');});
 test('suspending audio completes the current recording before the context stops',async({page})=>{
- await page.locator('#record').click();await page.waitForTimeout(350);await page.locator('#power').click();await expect.poll(()=>page.evaluate(()=>studio.engine.ctx.state)).toBe('suspended');await expect(page.locator('.take')).toHaveCount(1);expect(await page.evaluate(()=>studio.tape.recording)).toBe(false);expect(await page.evaluate(()=>studio.tape.takes[0].wet.duration)).toBeGreaterThan(.15);
+ await page.locator('#record').click();await expect(page.locator('#tape-status')).toHaveText('RECORDING');await page.waitForTimeout(350);await page.locator('#power').click();await expect.poll(()=>page.evaluate(()=>studio.engine.ctx.state)).toBe('suspended');await expect(page.locator('.take')).toHaveCount(1);expect(await page.evaluate(()=>studio.tape.recording)).toBe(false);expect(await page.evaluate(()=>studio.tape.takes[0].wet.duration)).toBeGreaterThan(.15);
 });
 test('a long muted layer does not keep an ended tape transport running',async({page})=>{
  await page.locator('#power').click();await page.evaluate(async()=>{const {engine,tape}=studio,ctx=engine.ctx;const take=(duration,muted)=>({id:String(duration),name:'Test',wet:ctx.createBuffer(1,Math.round(ctx.sampleRate*duration),ctx.sampleRate),dry:null,wetGain:1,dryGain:0,offset:0,rate:1,reverse:false,muted});tape.takes=[take(.15,false),take(4,true)];await tape.play();});await expect.poll(()=>page.evaluate(()=>studio.tape.playing),{timeout:2000}).toBe(false);
@@ -27,4 +27,35 @@ test('spectral controls and session buttons stay accessible at four screen width
 
 test('output meter includes tape playback, follows master gain, and clears on suspension',async({page})=>{
  await page.locator('#power').click();await page.evaluate(async()=>{const {engine,tape}=studio,ctx=engine.ctx,b=ctx.createBuffer(1,ctx.sampleRate*3,ctx.sampleRate);for(let i=0;i<b.length;i++)b.getChannelData(0)[i]=.2*Math.sin(i/ctx.sampleRate*Math.PI*2*220);tape.takes=[{id:'meter',name:'Meter',wet:b,dry:null,wetGain:1,dryGain:0,offset:0,rate:1,reverse:false,muted:false}];await tape.play();});await expect.poll(()=>page.locator('#out-meter').evaluate(el=>el.value)).toBeGreaterThan(.02);await page.evaluate(()=>studio.engine.set('master',0));await expect.poll(()=>page.locator('#out-meter').evaluate(el=>el.value)).toBeLessThan(.0001);await page.locator('#power').click();await expect(page.locator('#out-meter')).toHaveJSProperty('value',0);expect(await page.evaluate(()=>studio.engine.micAnalyser.fftSize)).toBe(await page.evaluate(()=>studio.engine.analyser.fftSize));
+});
+
+test('controls have no duplicate data-param, spectral bank faders style correctly, tempo stays synced, and blur releases keys',async({page})=>{
+ const dupes=await page.evaluate(()=>{const counts={};for(const el of document.querySelectorAll('[data-param]'))counts[el.dataset.param]=(counts[el.dataset.param]||0)+1;return Object.entries(counts).filter(([,n])=>n>1);});
+ expect(dupes).toEqual([]);
+ const fxLayout=await page.evaluate(()=>[...document.querySelectorAll('#cab-fx .module')].map(m=>({title:m.querySelector('h3').textContent,dialHidden:m.querySelector('.dial')?getComputedStyle(m.querySelector('.dial')).display==='none':null})));
+ expect(fxLayout[0]).toEqual({title:'Frequency shifter',dialHidden:false});
+ expect(fxLayout[2]).toEqual({title:'Fixed filter bank',dialHidden:true});
+ await page.locator('#transport-tempo').fill('148');await page.locator('#transport-tempo').dispatchEvent('change');
+ await expect(page.locator('#tempo')).toHaveValue('148');await expect(page.locator('#performance-tempo')).toHaveValue('148');
+ await page.locator('#power').click();await expect(page.locator('#audio-state')).toHaveText('AUDIO RUNNING');
+ await page.evaluate(()=>document.activeElement?.blur());
+ await page.keyboard.down('a');await expect.poll(()=>page.locator('#out-meter').evaluate(el=>el.value)).toBeGreaterThan(.01);
+ expect(await page.locator('.key.pressed').count()).toBe(1);
+ await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+ await page.keyboard.up('a');
+ expect(await page.locator('.key.pressed').count()).toBe(0);
+ await expect.poll(()=>page.locator('#out-meter').evaluate(el=>el.value),{timeout:4000}).toBeLessThan(.0005);
+});
+
+test('reference lab keeps discrete fit checkboxes disabled on load and after render, and serves security headers',async({page})=>{
+ const mainRes=await page.goto('/');
+ expect(mainRes.headers()['x-content-type-options']).toBe('nosniff');
+ expect(mainRes.headers()['x-frame-options']).toBe('DENY');
+ expect(mainRes.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin');
+ const refRes=await page.goto('/reference.html');
+ expect(refRes.headers()['x-content-type-options']).toBe('nosniff');
+ await expect(page.locator('[aria-label="Fit buchla.cycle"]')).toBeDisabled();
+ await page.locator('#render').click();
+ await expect(page.locator('#play-b')).toBeEnabled({timeout:30000});
+ await expect(page.locator('[aria-label="Fit buchla.cycle"]')).toBeDisabled();
 });

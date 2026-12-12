@@ -23,7 +23,7 @@ function options(){return {rate:rate(),note:finite('note',0,127),gate:finite('ga
 function buttons(){
  $('#render').disabled=busy;$('#fit').disabled=busy||!recording;$('#compare-audio').disabled=busy||!recording||!candidate;$('#play-a').disabled=!recording;$('#play-b').disabled=!candidate;$('#export-audio').disabled=busy||!candidate;$('#export-report').disabled=busy||!comparison;
  $('#cancel').hidden=!busy;
- for(const el of $$('#compare input,#compare select,#compare textarea,#save-studio,#export-patch'))el.disabled=busy;
+ for(const el of $$('#compare input,#compare select,#compare textarea,#save-studio,#export-patch'))el.disabled=busy||el.dataset.fixedDisabled==='true';
 }
 function invalidate(clearCandidate=true){stop();comparison=null;lastFit=null;if(clearCandidate)candidate=null;$('#metrics').replaceChildren(Object.assign(document.createElement('p'),{textContent:'Settings changed. Render and measure to update the comparison.'}));$('#fit-result').textContent='';for(const id of ['wave','spectrum','envelope']){const c=$('#'+id);c.getContext('2d').clearRect(0,0,c.width,c.height);}buttons();}
 function run(type,data){
@@ -58,7 +58,7 @@ $('#control-family').onchange=renderControls;
 function renderControls(){
  $('#fit-controls').replaceChildren();
  for(const c of Object.values(controls).filter(c=>c.id.startsWith($('#control-family').value+'.'))){
-  const row=document.createElement('div');row.className='fit-control';const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(c.id);check.disabled=['model','switch','scale','root','processor'].includes(c.unit);check.setAttribute('aria-label','Fit '+c.id);check.onchange=()=>check.checked?selected.add(c.id):selected.delete(c.id);label.append(check,document.createTextNode(c.label+' '+(c.unit||'')));const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step='any';input.value=Number(patch.params[c.id].toPrecision(6));input.setAttribute('aria-label',c.id);input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<c.min||value>c.max){input.value=patch.params[c.id];say(`Use ${c.min} to ${c.max} for ${c.label}.`,true);return;}patch.params[c.id]=value;invalidate();};row.append(label,input);$('#fit-controls').append(row);
+  const row=document.createElement('div');row.className='fit-control';const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.checked=selected.has(c.id);const fixedDisabled=['model','switch','scale','root','processor'].includes(c.unit);check.disabled=fixedDisabled;if(fixedDisabled)check.dataset.fixedDisabled='true';check.setAttribute('aria-label','Fit '+c.id);check.onchange=()=>check.checked?selected.add(c.id):selected.delete(c.id);label.append(check,document.createTextNode(c.label+' '+(c.unit||'')));const input=document.createElement('input');input.type='number';input.min=c.min;input.max=c.max;input.step='any';input.value=Number(patch.params[c.id].toPrecision(6));input.setAttribute('aria-label',c.id);input.onchange=()=>{const value=Number(input.value);if(!Number.isFinite(value)||value<c.min||value>c.max){input.value=patch.params[c.id];say(`Use ${c.min} to ${c.max} for ${c.label}.`,true);return;}patch.params[c.id]=value;invalidate();};row.append(label,input);$('#fit-controls').append(row);
  }
 }
 $('#reference-file').onchange=safe(async e=>{
@@ -71,7 +71,7 @@ $('#reference-file').onchange=safe(async e=>{
  recording={...data,name:file.name,bytes:file.size,sha256:hash};$('#file-info').textContent=`${file.name} · ${data.info.bits?data.info.bits+'-bit '+(data.info.format===3?'float':'PCM'):'source bit depth unknown'} · ${data.info.sampleRate/1000} kHz${data.info.bits?' original rate':' decoded rate'} · ${data.info.channels} channel(s) · ${data.info.duration.toFixed(3)} s`;
  $('#crop-start').value=0;$('#crop-length').value=Math.min(12,data.info.duration).toFixed(3);$('#duration').value=Math.min(12,data.info.duration).toFixed(3);$('#channel').value='0';invalidate();say('Reference loaded locally. Set note and gate, then render the patch.');
 });
-$('#patch-file').onchange=safe(async e=>{const file=e.target.files[0];if(!file)return;if(file.size>300000)throw new Error('Choose a patch smaller than 300 KB.');patch=validatePatch(JSON.parse(await file.text()));recipe=null;$('#recipe').value='';$('#recipe-note').textContent='Imported TONTO patch. Routes and all cabinet controls are retained.';renderControls();invalidate();say('Patch imported.');e.target.value='';});
+$('#patch-file').onchange=safe(async e=>{const file=e.target.files[0];e.target.value='';if(!file)return;if(file.size>300000)throw new Error('Choose a patch smaller than 300 KB.');patch=validatePatch(JSON.parse(await file.text()));recipe=null;$('#recipe').value='';$('#recipe-note').textContent='Imported TONTO patch. Routes and all cabinet controls are retained.';renderControls();invalidate();say('Patch imported.');});
 for(const id of ['note','gate','duration','tap','rate'])$('#'+id).onchange=()=>invalidate();
 for(const id of ['crop-start','crop-length','channel'])$('#'+id).onchange=()=>invalidate(false);
 $('#render').onclick=safe(async()=>{stop();const o=options();say('Rendering the patch…');const r=await run('render',{patch,options:o});candidate=r.audio;renderOptions=o;comparison=null;lastFit=null;$('#render-info').textContent=`${o.rate/1000} kHz · ${o.duration.toFixed(3)} s · ${o.tap}`;buttons();if(recording)await measure();else say('Patch rendered. Play B to listen.');});
@@ -91,7 +91,7 @@ async function play(which){
  stop();if(!context)context=new AudioContext();await context.resume();const ref=recording?referenceClip():null,signal=which==='a'?ref:candidate;if(!signal)throw new Error('Load or render audio first.');
  const gainB=$('#match-level').checked&&ref&&candidate?rms(ref)/Math.max(rms(candidate),1e-12):1;
  let peak=0;for(const x of ref||[])peak=Math.max(peak,Math.abs(x));for(const x of candidate||[])peak=Math.max(peak,Math.abs(x*gainB));const attenuation=Math.min(1,.75/Math.max(peak,1e-8));
- const buffer=context.createBuffer(1,signal.length,rate()),scale=attenuation*(which==='b'?gainB:1);buffer.getChannelData(0).set(Float32Array.from(signal,x=>x*scale));playing=context.createBufferSource();playing.buffer=buffer;playing.connect(context.destination);playing.start();say(`Playing ${which.toUpperCase()}${$('#match-level').checked&&ref&&candidate?' · RMS matched':''}.`);
+ const buffer=context.createBuffer(1,signal.length,which==='b'?(renderOptions?.rate||rate()):rate()),scale=attenuation*(which==='b'?gainB:1);buffer.getChannelData(0).set(Float32Array.from(signal,x=>x*scale));const src=context.createBufferSource();src.buffer=buffer;src.connect(context.destination);src.onended=()=>{src.disconnect();if(playing===src)playing=null;};playing=src;src.start();say(`Playing ${which.toUpperCase()}${$('#match-level').checked&&ref&&candidate?' · RMS matched':''}.`);
 }
 $('#play-a').onclick=safe(()=>play('a'));$('#play-b').onclick=safe(()=>play('b'));
 function graph(id,arrays,axis){
@@ -104,7 +104,7 @@ function drawResults(){
  const m=comparison.metrics,fmt=n=>n==null?'—':n.toFixed(3),entries=[['Waveform error',fmt(m.waveformNrmse)],['Spectrum error',fmt(m.spectralDistance)],['Envelope error',fmt(m.envelopeDistance)],['Correlation',fmt(m.correlation)],['Estimated pitch Δ',m.pitchCents==null?'uncertain':m.pitchCents.toFixed(1)+' ¢'],['Offset',m.lagMs.toFixed(2)+' ms']];
  $('#metrics').replaceChildren();for(const [label,value]of entries){const el=document.createElement('div');el.className='metric';const strong=document.createElement('strong');strong.textContent=value;const span=document.createElement('span');span.textContent=label;el.append(strong,span);$('#metrics').append(el);}
  const sr=m.sampleRate,start=onset(comparison.alignedReference,sr),count=Math.round(sr*.03),a=comparison.alignedReference.slice(start,start+count),b=comparison.alignedCandidate.slice(start,start+count);let max=.01;for(const x of [...a,...b])max=Math.max(max,Math.abs(x));
- graph('wave',[a,b],{x:(i,n)=>i/(n-1),y:v=>.5-v/max*.46,xLabel:v=>(v*30).toFixed(0)+' ms',yLabel:v=>((.5-v)*max*2).toFixed(2)});
+ graph('wave',[a,b],{x:(i,n)=>i/Math.max(1,n-1),y:v=>.5-v/max*.46,xLabel:v=>(v*30).toFixed(0)+' ms',yLabel:v=>((.5-v)*max*2).toFixed(2)});
  const size=comparison.spectralRef.length*2,upper=sr/2;
  graph('spectrum',[comparison.spectralRef.slice(1),comparison.spectralCandidate.slice(1)],{x:i=>Math.log(1+i)/Math.log(size/2-1),y:v=>1-Math.max(0,Math.min(1,(20*Math.log10(Math.max(v,1e-6))+120)/120)),xLabel:v=>Math.round(sr/size*Math.exp(v*Math.log(size/2-1)))+' Hz',yLabel:v=>Math.round(-v*120)+' dB'});
  let peak=.001;for(const x of [...comparison.envRef,...comparison.envCandidate])peak=Math.max(peak,x);
