@@ -48,12 +48,18 @@ test('controls have no duplicate data-param, spectral bank faders style correctl
 });
 
 test('reference lab keeps discrete fit checkboxes disabled on load and after render, and serves security headers',async({page})=>{
+ const expectedPermissions='microphone=(self), midi=(self), camera=()';
+ const expectedCsp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
  const mainRes=await page.goto('/');
  expect(mainRes.headers()['x-content-type-options']).toBe('nosniff');
  expect(mainRes.headers()['x-frame-options']).toBe('DENY');
  expect(mainRes.headers()['referrer-policy']).toBe('strict-origin-when-cross-origin');
+ expect(mainRes.headers()['permissions-policy']).toBe(expectedPermissions);
+ expect(mainRes.headers()['content-security-policy']).toBe(expectedCsp);
  const refRes=await page.goto('/reference.html');
  expect(refRes.headers()['x-content-type-options']).toBe('nosniff');
+ expect(refRes.headers()['permissions-policy']).toBe(expectedPermissions);
+ expect(refRes.headers()['content-security-policy']).toBe(expectedCsp);
  await expect(page.locator('[aria-label="Fit buchla.cycle"]')).toBeDisabled();
  await page.locator('#render').click();
  await expect(page.locator('#play-b')).toBeEnabled({timeout:30000});
