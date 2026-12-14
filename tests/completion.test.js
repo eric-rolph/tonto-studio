@@ -84,12 +84,12 @@ test('security headers define Permissions-Policy and Content-Security-Policy com
  const directives=cspMatch[1].split(';').map(s=>s.trim()).filter(Boolean);
  assert.deepEqual(directives,[
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  "connect-src 'self' https://cloudflareinsights.com",
   "worker-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
