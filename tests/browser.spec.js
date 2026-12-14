@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {floatWav} from '../public/reference-audio.js';
-test.beforeEach(async({page})=>{await page.goto('/');});
+test.beforeEach(async({page})=>{
+ await page.route('https://static.cloudflareinsights.com/beacon.min.js',r=>r.fulfill({status:200,contentType:'application/javascript',body:''}));
+ await page.goto('/');
+});
 
 test('live signal shows real output and mic independently, without changing audio levels',async({page})=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await expect(page.locator('#scope-state')).toHaveText('AUDIO OFF');await page.locator('#power').click();await expect(page.locator('#audio-state')).toHaveText('AUDIO RUNNING');await page.evaluate(()=>window.studio.engine.on(60));

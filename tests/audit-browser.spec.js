@@ -49,7 +49,7 @@ test('controls have no duplicate data-param, spectral bank faders style correctl
 
 test('reference lab keeps discrete fit checkboxes disabled on load and after render, and serves security headers',async({page})=>{
  const expectedPermissions='microphone=(self), midi=(self), camera=()';
- const expectedCsp="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+ const expectedCsp="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://cloudflareinsights.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
  const mainRes=await page.goto('/');
  expect(mainRes.headers()['x-content-type-options']).toBe('nosniff');
  expect(mainRes.headers()['x-frame-options']).toBe('DENY');
