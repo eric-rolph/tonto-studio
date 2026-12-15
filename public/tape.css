@@ -1,0 +1,361 @@
+/* Tape machine: graphite faceplate, recessed transport and source-time editor. */
+#tape {
+  --deck-line:#424b54;
+  --deck-deep:#15191d;
+  --deck-red:#ff9384;
+  --deck-gap:clamp(14px,1.6vw,28px);
+  padding:0;
+  font:500 14px/1.4 var(--body);
+  color:var(--ink);
+  background:#222930;
+  border:1px solid var(--deck-line);
+  box-shadow:inset 0 1px #ffffff13;
+  border-radius:8px;
+}
+#tape [hidden]{display:none!important}
+#tape :where(button,select,.file-button,input){
+  font:500 13px var(--body);
+  min-width:0;
+}
+#tape button,#tape select,#tape .file-button{
+  min-height:36px;
+  font:600 13px var(--body);
+  padding:7px 12px;
+  border-radius:4px;
+}
+#tape :is(button,summary,input,select):focus-visible {
+  outline:2px solid var(--focus);
+  outline-offset:3px;
+}
+#tape input[type=range]{
+  width:100%;height:24px;margin:0;
+  appearance:none;
+  background:none;
+}
+#tape input[type=range]::-webkit-slider-runnable-track{
+  background:#0e1418;
+  box-shadow:0 1px 0 #ffffff1a;
+  height:6px;
+  border-radius:4px;
+}
+#tape input[type=range]::-webkit-slider-thumb{
+  appearance:none;
+  width:13px;height:19px;
+  margin-top:-6px;
+  border:1px solid #161819;
+  border-radius:3px;
+  background:linear-gradient(90deg,#ffc688 0 43%,#643f23 43% 57%,#f2b36f 57%);
+  box-shadow:0 2px 3px #0008;
+}
+#tape input[type=checkbox]{width:17px;height:17px;margin:0}
+#tape .tape-heading{
+  padding:14px var(--deck-gap);
+  border-bottom:1px solid var(--deck-line);
+  flex-wrap:wrap;gap:10px;
+}
+#tape .tape-heading h2{font:600 28px/1.1 var(--display);letter-spacing:.3px;margin:0}
+#tape .tape-heading small{
+  color:var(--muted);font:500 14px var(--body);
+  vertical-align:middle;letter-spacing:0;
+}
+#tape .session-controls{border:none;padding:0;margin:0!important;flex-basis:auto}
+#tape .tape-main{
+  display:grid;grid-template-columns:minmax(245px,28%) minmax(0,1fr);
+  gap:0;margin:0;
+  background:linear-gradient(#2b333a,#222930);
+}
+#tape .tape-reels{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  min-width:0;max-width:none;
+  background:#1b2126;
+  border-right:1px solid var(--deck-line);
+  margin:0;padding:14px var(--deck-gap);
+}
+#reels{width:min(100%,360px);height:auto;display:block}
+#tape .tape-reels>div{
+  position:relative;
+  width:min(100%,310px);
+  padding:8px 12px;
+  justify-content:space-between;
+  gap:9px;
+  margin-top:10px;
+  font:500 11px var(--mono);
+  background:#0f1418;
+  box-shadow:inset 0 2px 4px #0008,0 1px #ffffff20;
+  border-radius:4px;
+}
+#tape .tape-reels>div:after{
+  position:absolute;content:'';width:var(--progress,0%);height:2px;
+  bottom:0;left:0;background:var(--teal);
+}
+#tape .tape-reels>div:has(.recording):after{background:var(--deck-red)}
+#tape #tape-status{margin-right:auto;color:var(--muted)}
+#tape #tape-time{margin:0;color:var(--accent);font:500 clamp(16px,1.55vw,23px) var(--mono)}
+#tape-lamp{width:8px;height:8px;border-radius:50%;background:#46515c}
+#tape:has(#tape-play.active) #tape-lamp{background:var(--teal);box-shadow:0 0 7px #8adcca66}
+#tape #tape-lamp.recording{background:#ff7867;box-shadow:0 0 9px #ff7566aa}
+#tape #tape-lamp.recording+#tape-status{color:var(--deck-red)}
+#tape .tape-controls-main{
+  padding:var(--deck-gap);
+  align-self:center;
+  min-width:0;
+}
+#tape .transport{gap:8px;display:flex;flex-wrap:wrap}
+#tape .transport button{
+  display:inline-flex;gap:9px;align-items:center;justify-content:center;
+  font-size:14px;min-height:42px;padding-inline:18px;
+  background:linear-gradient(#3f4953,#2c343c);box-shadow:0 2px 2px #0005,inset 0 1px #ffffff12;
+}
+#tape .transport button:hover{background:#4a5660}
+#tape .transport .file-button{margin-left:auto;background:#283139}
+#tape .transport button:not(.file-button):before{
+  content:'';width:11px;height:11px;display:inline-block;background:currentColor;border-radius:1px;
+}
+#tape .transport #record{color:var(--deck-red);border-color:#aa655f;background:#422c2d}
+#tape .transport #record:hover{background:#5a3634}
+#tape .transport #record.active{color:#261718;background:var(--deck-red);border-color:var(--deck-red)}
+#tape .transport #record:before{border-radius:50%}
+#tape .transport #tape-play:before{clip-path:polygon(0 0,100% 50%,0 100%);background:var(--teal)}
+#tape .transport #tape-play.active{color:var(--teal);background:#223e38}
+#tape .transport #tape-play.active:before{background:var(--teal)}
+#tape #tape-notice{margin:10px 0 0;color:var(--teal);font-size:13px;overflow-wrap:anywhere}
+#tape #tape-notice:empty{display:none}
+#tape #tape-notice.error,#tape #tape-export-status.error{color:var(--deck-red)}
+#tape .record-levels{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;
+  margin-top:10px;font-size:12px;
+}
+#tape .record-levels label{display:flex;align-items:center;gap:8px}
+#tape .record-levels meter{flex:1;min-width:30px;height:13px}
+#tape .record-levels span{font:11px var(--mono);min-width:72px;text-align:right}
+#tape .deck-speed,#tape .deck-modes,#tape .inline{
+  display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+}
+#tape .deck-speed{margin:16px 0 12px}
+#tape .speed-label{display:flex;gap:12px;flex:1;margin:0;font:600 14px var(--body)}
+#tape .speed-label input{flex:1;order:1}
+#tape .speed-label output{color:var(--accent);font:500 12px var(--mono)}
+#tape .speed-buttons{display:flex;gap:3px}
+#tape .speed-buttons button{font:500 13px var(--mono);padding-inline:11px}
+#tape button.active{background:var(--accent);border-color:var(--accent);color:#181510}
+#tape .deck-modes{gap:12px 20px}
+#tape .deck-modes label,#tape .tape-edit-toolbar label{display:flex;gap:8px;align-items:center;font-size:13px}
+#tape .deck-modes select{min-height:33px;padding:6px 8px}
+#tape .inline{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;
+  border-top:1px solid var(--deck-line);margin-top:16px;padding-top:13px;
+}
+#tape .inline label,#tape .take-controls label:has(input[type=range]){
+  display:grid;grid-template-columns:auto 1fr;gap:4px 8px;
+  align-items:center;min-width:0;
+  font:500 13px var(--body);
+}
+#tape .inline input,#tape .take-controls input[type=range]{grid-column:1/-1;grid-row:2;width:100%}
+#tape .inline output,#tape .take-controls output{font:500 12px var(--mono);text-align:right;color:var(--accent)}
+#tape .takes-heading{
+  display:flex;align-items:center;gap:12px;
+  padding:12px var(--deck-gap);background:#1a2026;
+  border-block:1px solid var(--deck-line);
+}
+#tape .takes-heading h3{font:600 23px var(--display);margin:0}
+#take-count{font:500 13px var(--mono);color:var(--muted)}
+.take-slots{display:flex;gap:4px}
+.take-slots i{width:15px;height:7px;border-radius:1px;background:#3a4651}
+.take-slots i.filled{background:var(--teal)}
+.take-slots i.recording{background:var(--deck-red)}
+#trim-help{margin-left:auto;color:var(--muted);font-size:13px}
+#tape .empty-tape{
+  text-align:center;color:var(--ink);font-size:15px;font-weight:600;
+  padding:25px var(--deck-gap);
+  background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),#ffffff05 calc(5% - 1px) 5%),#181e24;
+}
+#tape .empty-tape span{display:block;color:var(--muted);font:400 14px/1.5 var(--body);margin:6px auto 0;max-width:70ch}
+#tape .take{
+  display:grid;grid-template-columns:190px minmax(0,1fr);gap:14px 24px;
+  border:0;border-bottom:1px solid var(--deck-line);padding:20px var(--deck-gap);
+  position:relative;
+}
+#tape .take:last-child{border-bottom:0}
+#tape .take-title{min-width:0}
+#tape .take-title h3{font:600 16px var(--body);overflow-wrap:anywhere;margin:0 0 4px}
+#tape .take-title small{font:12px var(--mono);color:var(--muted)}
+#tape .take-buttons{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+#tape .take-buttons button{font:500 12px var(--body);padding-inline:8px;min-height:32px}
+#tape .take-timeline{min-width:0;padding:0 12px}
+#tape .trim-track{position:relative;background:#13191d;box-shadow:inset 0 3px 4px #0006}
+#tape .take-wave{display:block;margin:0;width:100%;height:82px;background:none}
+#tape .trim-handle{
+  position:absolute;top:0;bottom:0;transform:translateX(-50%);z-index:1;
+  margin:0;padding:0;
+  width:28px;border:0;background:transparent;
+  color:var(--accent);cursor:ew-resize;touch-action:none;user-select:none;
+}
+#tape .trim-handle:hover,#tape .trim-handle:focus-visible{color:#ffda9d;z-index:3}
+#tape .trim-handle:before,#tape .trim-handle:after{pointer-events:none}
+#tape .trim-handle:before{position:absolute;content:'';top:0;bottom:0;left:13px;width:2px;background:currentColor}
+#tape .trim-handle:after{
+  position:absolute;content:'';width:13px;height:27px;left:7.5px;top:4px;border-radius:3px;
+  background:linear-gradient(90deg,currentColor 0 35%,#634320 35% 43%,currentColor 43% 58%,#634320 58% 66%,currentColor 66%);
+  box-shadow:0 1px 3px #0006;
+}
+#tape .trim-out:after{top:auto;bottom:4px}
+#tape .trim-in{bottom:50%}
+#tape .trim-in:before{bottom:-100%}
+#tape .trim-out{top:50%}
+#tape .trim-out:before{top:-100%}
+#tape .trim-readout{
+  display:flex;justify-content:space-between;gap:6px;margin-top:7px;
+  color:var(--muted);font:12px var(--mono);
+}
+#tape .trim-duration{color:var(--teal)}
+#tape .take-controls{
+  grid-column:1/-1;
+  display:flex;align-items:end;
+  gap:10px 16px;flex-wrap:wrap;min-width:0;
+}
+#tape .take-controls label{font:500 13px var(--body);gap:5px}
+#tape .take-controls label:has(input[type=range]){flex:1 1 165px;max-width:310px}
+#tape .take-controls input[type=number],#tape .take-edit-fields input{
+  font:13px var(--mono);background:var(--deck-deep);padding:7px;
+  width:96px;min-height:36px;color:var(--ink);border:1px solid #4e5962;border-radius:3px;
+}
+#tape .take-controls button{align-self:end}
+#tape .take-controls .remove-take{margin-left:auto;min-width:36px;font:20px/1 var(--body);color:var(--deck-red)}
+#tape .take-edit{margin:0}
+#tape .take-edit summary{display:list-item;width:fit-content;color:var(--teal);font-size:14px;cursor:pointer;padding:3px 0}
+#tape .take-edit-fields{display:flex;align-items:end;gap:12px;margin:10px 0 4px}
+#tape .take-edit-fields label{font-size:13px;flex:1 1 100px}
+#tape .take-edit-fields label:first-child{flex:2 1 180px}
+#tape .take-edit-fields input{max-width:none;width:100%}
+#tape .take-edit-fields input[type=text]{font-family:var(--body)}
+#tape .tape-edit-toolbar,#tape .recovery-controls{
+  display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;
+  padding:14px var(--deck-gap);border-top:1px solid var(--deck-line);
+}
+#tape .tape-edit-toolbar span{font:500 13px var(--body);color:var(--muted)}
+#tape #mix-region{margin-left:auto}
+#tape #export-mix{background:var(--accent);color:#241b13;border-color:#fac88b}
+#tape #export-mix:hover{background:#ffca8b}
+#tape #tape-export-status{color:var(--teal);font:13px var(--body);flex-basis:100%}
+#tape #tape-export-status:empty{display:none}
+#tape .recovery-controls{font-size:13px;color:var(--muted);gap:8px;background:#1c2228;border-radius:0 0 8px 8px}
+#recovery-status{flex:1 1 260px}
+#tape .recovery-controls button{min-height:32px;font-size:12px}
+
+@media(max-width:1050px){
+  #tape .inline{gap:16px}
+  #tape .speed-label{gap:6px;display:grid;grid-template-columns:1fr auto}
+  #tape .speed-label input{grid-column:1/-1}
+  #tape .deck-modes{gap:12px}
+  #tape .take-controls label:has(input[type=range]){flex-basis:135px}
+  #tape .take-controls{gap:10px}
+  #tape .take-controls input[type=number]{width:78px}
+  #tape .record-levels{grid-template-columns:1fr}
+}
+@media(max-width:830px){
+  #tape .tape-main{grid-template-columns:minmax(0,1fr)}
+  #tape .tape-reels{
+    flex-direction:row;gap:24px;
+    padding:8px var(--deck-gap);border:0;border-bottom:1px solid var(--deck-line);
+  }
+  #tape .tape-reels>div{width:220px;margin:0}
+  #tape #reels{width:230px}
+  #tape .inline{gap:18px}
+  #tape .take{grid-template-columns:174px minmax(0,1fr);gap:12px 16px}
+  #tape .take-buttons button{padding:6px}
+  #tape .take-controls{display:grid;grid-template-columns:minmax(0,1fr) 80px 80px auto auto auto}
+  #tape .take-controls:has(label:nth-child(4)){grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px 80px}
+  #tape .take-controls:has(label:nth-child(4)) .remove-take{grid-column:-2}
+  #tape .takes-heading{flex-wrap:wrap;gap:8px}
+  #tape .tape-heading small{display:none}
+  #tape #trim-help{flex:1 1 220px;text-align:right;font-size:12px}
+  #tape .take-edit-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #tape .take-edit-fields label:first-child{grid-column:1/4}
+  #tape .take-edit-fields button{grid-column:4;grid-row:1;font-size:12px;padding-inline:6px}
+  #tape #recovery-status{flex-basis:100%}
+  #tape .recovery-controls button{flex:1}
+  #tape .tape-edit-toolbar{gap:10px}
+}
+@media(max-width:650px){
+  #tape{--deck-gap:13px}
+  #tape .take{display:flex;flex-direction:column;align-items:stretch;gap:13px}
+  #tape .take-title{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}
+  #tape .take-title h3{margin:0}
+  #tape .take-title small{grid-column:1;font-size:11px}
+  #tape .take-buttons{grid-column:2;grid-row:1/3;margin:0}
+  #tape .take-buttons button{min-height:36px}
+  #tape .take-timeline{padding:0 6px}
+  #tape .trim-readout{font-size:11px}
+  #tape .trim-handle{width:36px}
+  #tape .trim-handle:before{left:17px}
+  #tape .trim-handle:after{left:10px;width:16px;height:32px}
+  #tape .take-wave{height:92px}
+  #tape .take-controls,#tape .take-controls:has(label:nth-child(4)){
+    grid-template-columns:repeat(2,minmax(0,1fr)) 42px;
+    gap:10px 12px;
+  }
+  #tape .take-controls label:has(input[type=range]):first-child{grid-column:1/-1;max-width:none}
+  #tape .take-controls:has(label:nth-child(4)) label:first-child{grid-column:1}
+  #tape .take-controls label:has(input[type=range]):nth-child(2){grid-column:2/-1}
+  #tape .take-controls input[type=number]{width:100%;min-height:40px}
+  #tape .take-controls button{min-height:40px}
+  #tape .take-controls button:not(.remove-take){grid-row:3}
+  #tape .take-controls .remove-take{grid-row:3;grid-column:3;min-width:42px}
+  #tape .take-edit summary{padding-block:8px}
+  #tape .take-edit-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #tape .take-edit-fields label:first-child,#tape .take-edit-fields button{grid-column:1/-1;grid-row:auto}
+  #tape .take-edit-fields button{font-size:13px}
+  #tape .take-edit-fields input{min-height:40px}
+  #tape .transport button{flex:1;padding-inline:10px}
+  #tape .transport .file-button{white-space:nowrap}
+  #tape .tape-reels{gap:12px}
+  #tape #reels{width:48%;max-width:220px}
+  #tape .tape-reels>div{width:auto;display:grid;grid-template-columns:auto 1fr;gap:4px 8px;justify-items:center;padding:8px 13px}
+  #tape #tape-time{grid-column:1/-1;font-size:20px}
+  #tape #tape-status{font-size:10px;letter-spacing:1px}
+  #tape .deck-modes{gap:12px}
+  #tape .deck-modes label:has(select){order:3}
+  #tape .tape-edit-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tape .tape-edit-toolbar label:first-child{grid-column:1/-1}
+  #tape .tape-edit-toolbar select{flex:1}
+  #tape #mix-region{grid-column:1/-1;margin:0}
+  #tape #tape-export-status{grid-column:1/-1;overflow-wrap:anywhere}
+  #tape #export-mix{grid-column:2;grid-row:2;min-height:42px}
+}
+@media(max-width:490px){
+  #tape .tape-heading{gap:9px}
+  #tape .tape-heading h2{font-size:24px}
+  #tape .tape-heading small{display:inline-block;font-size:12px;margin:0 0 0 8px}
+  #tape .session-controls{flex:1 1 100%}
+  #tape .session-controls button{flex:1}
+  #tape .transport button{font-size:13px;min-height:42px;padding-inline:5px;gap:7px}
+  #tape .transport .file-button{flex-basis:100%;min-height:36px}
+  #tape .deck-speed{gap:10px;margin-block:14px}
+  #tape .speed-label{flex:1 1 100%}
+  #tape .speed-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  #tape .deck-modes{gap:10px 15px}
+  #tape .deck-modes label:has(select){flex-basis:100%}
+  #tape .deck-modes select{flex:1}
+  #tape .inline{grid-template-columns:1fr;gap:10px}
+  #tape .inline label{grid-template-columns:72px minmax(0,1fr) 52px}
+  #tape .inline input{grid-column:2;grid-row:1}
+  #tape .takes-heading{align-items:center}
+  #tape #trim-help{text-align:left;flex-basis:100%}
+  #tape .take-title small{font-size:11px}
+  #tape .take-buttons{gap:4px}
+  #tape .take-buttons button{font-size:11px}
+  #tape .tape-edit-toolbar label{font-size:12px}
+  #tape .recovery-controls button{font-size:12px;padding:7px;min-height:40px}
+}
+@media(max-width:380px){
+  #tape .tape-heading small{display:none}
+  #tape .take-title{display:block}
+  #tape .take-buttons{margin-top:8px}
+  #tape .take-buttons button{flex:1;font-size:12px}
+  #tape .trim-readout{font-size:10px}
+  #tape .take-controls label:has(input[type=range]){display:flex;flex-direction:column;align-items:start}
+  #tape .take-controls output{font-size:11px}
+  #tape .take-controls input[type=range]{order:2}
+  #tape .tape-edit-toolbar{grid-template-columns:1fr}
+  #tape #export-mix{grid-column:1;grid-row:auto}
+}

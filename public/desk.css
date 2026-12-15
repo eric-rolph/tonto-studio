@@ -228,8 +228,6 @@ main {padding:0 var(--edge)}
 .studio-editor p,.studio-panel p,.performance-help,.routing-console p,.library-detail p,.empty-tape span,.take small {color:#bcc8cc;font:13px/1.6 var(--body)}
 .studio-editor input:not([type=checkbox]),.studio-editor select,.studio-panel input:not([type=checkbox]),.studio-panel select,
 .patch-library input,.patch-library select,.patch-library textarea {background:#191f24;border-color:#515c63;font:13px var(--body)}
-.library-result,.library-detail {background:#1c2228!important;border-color:#48545b!important}
-.library-result[aria-pressed=true] {background:#354340!important;border-color:var(--teal)!important}
 #value-editor,#finder {background:#252c32;color:var(--ink);border:1px solid #68737b;width:min(580px,94vw);padding:22px}
 #value-editor {width:min(360px,94vw)}
 #value-editor h2,#finder h2 {margin:0 0 16px;font:600 24px var(--display)}

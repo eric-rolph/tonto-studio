@@ -20,9 +20,15 @@ TONTO Studio is a browser instrument with five synthesizer cabinets, a shared pa
 3. Type `/` and search for `moog cutoff`. Press Enter, then click the displayed value to type an exact frequency. Hold Shift while dragging a dial for finer adjustments.
 4. Press the red circle to record the cabinet mix to tape. Press the square to finish. In **Tape**, set trims and fades, then choose **Export mix WAV** or **Save session**.
 
+Use **Sections** to jump to an instrument or editor. The navigation rail follows your position. **Keys** in the bottom bar brings the keyboard to the rack, and **Stop** ends playback and finishes a tape recording. The Guide groups instructions by topic.
+
 The desk contains six linked channel strips, a stereo or quad scope, transport and keyboard. Level and pan are patch settings. **M** and **S** isolate cabinet outputs for listening and new recordings. They leave patch cables connected and reset on patch load. **Clear M/S** clears these temporary choices.
 
 ## Play
+
+**Spectrum** switches the scope to a logarithmic frequency display. It shows the strongest output channel at each frequency alongside the microphone. Switching views leaves signal levels and tape recordings unchanged.
+
+Follow a connection by hovering over a patched jack or focusing it with the keyboard. The matching cable lights up and the status bar names both ends. In the EMS pin matrix, use the arrow keys to move across rows and columns, Home or End to jump to either edge, and Space to toggle a pin.
 
 Choose a patch, start audio, and use the on-screen keyboard or A W S E D F T G Y H U J K. Z/X change octaves. MIDI supports notes, velocity, pitch bend, sustain, CC1/11 expression and CC7 master volume. Each cabinet has its own output level and pan.
 

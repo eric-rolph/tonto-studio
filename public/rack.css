@@ -1,0 +1,186 @@
+/* Each faceplate has its own ink and knob colors. Chassis hardware and
+   the channel stripe tie the panel to the corresponding desk fader. */
+.cabinet {
+  --knob:#24292b;--stripe:var(--channel,var(--teal));--dial-ink:#ffdfa8;
+  --mark:color-mix(in srgb,var(--panelInk) 30%,transparent);
+  --edge-line:color-mix(in srgb,var(--panelInk) 14%,transparent);
+  --trim:color-mix(in srgb,var(--panelInk) 70%,var(--panel));
+  --panelMute:color-mix(in srgb,var(--panelInk) 85%,var(--panel));
+  border:1px solid #080c0f;border-radius:8px;overflow:clip;
+  box-shadow:0 5px 14px #080b0e66,inset 0 0 0 1px #ffffff1c;
+  background:linear-gradient(#ffffff04,#11161c08) var(--panel);
+}
+.cabinet::before,.cabinet::after {
+  width:8px;height:8px;top:16px;z-index:1;
+  background:linear-gradient(135deg,#838d91 40%,#343d42 42% 58%,#8d969b 60%);
+  border-color:#454c50;box-shadow:0 1px 2px #090b0c77,inset 0 1px #ffffff80
+}
+.cabinet::before {left:10px}
+.cabinet::after {right:10px;transform:rotate(90deg)}
+.cabinet.bridge {--panel:#252e34;--panelInk:#e2eeea}
+.cabinet.tools {--panel:#2b3037;--panelInk:#e1e6ec;--stripe:#efb777}
+.cabinet.moog {--panel:#252628;--panelInk:#f4e9d5;--knob:#686864}
+.cabinet.buchla {--panel:#dee1df;--panelInk:#1a4160;--knob:#21658a;--dial-ink:white;--trim:#2d5b80}
+.cabinet.arp {--panel:#252629;--panelInk:#ffc68d;--trim:var(--arp)}
+.cabinet.ems {--panel:#d6d7cb;--panelInk:#263e37;--knob:#c5cabe;--dial-ink:#142b26}
+.cabinet.euro {--panel:#dfded4;--panelInk:#293339;--knob:#333c42}
+.cabinet.fx {--panel:#282936;--panelInk:#e1def2;--trim:var(--fx)}
+.cabinet .cabinet-header {
+  background:linear-gradient(90deg,color-mix(in srgb,var(--stripe) 10%,transparent),transparent 65%),#11161c12;
+  border-top:4px solid var(--stripe);border-bottom:1px solid var(--edge-line);padding:14px 30px
+}
+.cabinet .cabinet-header h2 {font-size:31px;letter-spacing:1.6px}
+.cabinet .cabinet-header small {font:11px var(--mono);letter-spacing:.3px}
+.cabinet-header .cabinet-number {
+  font:500 12px var(--mono);align-self:center;
+  color:var(--panelInk);padding:3px 6px;border:1px solid var(--mark);border-radius:3px
+}
+.cabinet .ground {font:11px var(--mono);cursor:pointer;gap:6px}
+.cabinet .ground input {accent-color:var(--trim)}
+.module h3,.cabinet .bank-label {color:var(--panelInk);border-color:var(--edge-line)}
+.module h3 {font:600 16px/1.2 var(--display);letter-spacing:.55px;margin-bottom:9px}
+.module+.module,.cabinet-output,.port-bank {border-color:var(--edge-line)}
+.controls {align-items:flex-start;gap:14px 12px}
+.cabinet .control {gap:4px}
+.control>span {color:var(--panelInk);line-height:1.2}
+.control .dial {
+  margin-block:5px 2px;transform:none;
+  background:radial-gradient(ellipse at 40% 22%,#ffffff4a,transparent 50%),
+    linear-gradient(172deg,#ffffff17 0 20%,#0002 67%,#0006) var(--knob);
+  border:2px solid color-mix(in srgb,var(--knob) 70%,black);
+  box-shadow:inset 0 1px 1px #ffffff7a,0 2px 3px #0008,0 0 0 1px #1118
+}
+.cabinet .control .dial::before {
+  left:calc(50% - 1.5px);top:1px;height:42%;
+  transform-origin:center calc(119% - 1px);transform:rotate(var(--turn));
+  background:var(--dial-ink);box-shadow:0 1px 1px #0003
+}
+.control .dial::after {
+  content:"";position:absolute;inset:-9px;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from -136deg,var(--mark) 0deg 2deg,transparent 2deg 22.5deg),
+    conic-gradient(from -135deg,var(--trim) calc(var(--turn) + 135deg),transparent 0);
+  mask:radial-gradient(farthest-side,transparent 82%,#000 85% 95%,transparent 100%);
+  clip-path:polygon(0 0,100% 0,100% 100%,96% 100%,50% 54%,4% 100%,0 100%)
+}
+.control:focus-within .dial,.control .dial:hover {outline:2px solid var(--trim);outline-offset:1px}
+.control [data-value],.ems .control button[data-value] {
+  font-size:11px;line-height:1.3;padding:2px 4px;min-height:21px;
+  background:color-mix(in srgb,var(--panelInk) 6%,transparent);color:var(--panelInk);
+  border-radius:3px;font-variant-numeric:tabular-nums
+}
+.control [data-value]:hover,.ems .control button[data-value]:hover {
+  background:var(--panelInk);color:var(--panel)
+}
+.cabinet .control input[type=range],.cabinet-output input[type=range] {
+  appearance:none;cursor:ew-resize;background:linear-gradient(var(--mark),var(--mark)) center/100% 2px no-repeat;
+  height:14px;margin:0;max-width:100%
+}
+.cabinet input[type=range]::-webkit-slider-thumb {
+  appearance:none;width:7px;height:10px;border-radius:2px;background:var(--trim);
+  box-shadow:0 1px 1px #0005,inset 0 1px #ffffff6e
+}
+.cabinet input[type=range]::-moz-range-thumb {width:7px;height:10px;background:var(--trim);border:0;border-radius:2px}
+.cabinet.arp .control input[type=range],.fx .module:nth-child(3) .control input[type=range] {
+  height:86px;cursor:ns-resize;width:28px;writing-mode:vertical-lr;direction:rtl;
+  background:linear-gradient(90deg,#0d0f12,#101214 75%,#595d64) center/6px 100% no-repeat,
+             repeating-linear-gradient(0deg,var(--mark) 0 1px,transparent 1px 10%) center/85% 90% no-repeat
+}
+:is(.arp,.fx .module:nth-child(3)) .control input[type=range]::-webkit-slider-thumb {
+  width:22px;height:13px;border-radius:2px;
+  background:linear-gradient(#fff6,#fff0 43%,#191b1e 44% 56%,transparent 57%,#0004) var(--trim);
+  box-shadow:0 1px 3px #0009,0 0 0 1px #101216
+}
+.cabinet .toggle {align-self:center;font:500 12px var(--body);color:var(--panelInk)}
+.cabinet .toggle input {accent-color:var(--trim)}
+.cabinet-output {font-size:11px;gap:16px;min-height:50px}
+.cabinet-output input[type=range] {height:24px}
+.cabinet-output input[type=range]::-webkit-slider-thumb {width:10px;height:15px}
+.cabinet .bank-label {letter-spacing:.8px;font-size:10px}
+.cabinet .jack-wrap {color:var(--panelInk);gap:6px}
+/* Keep old cable positions from widening the page during a resize. */
+#cables {overflow:hidden}
+.jack-wrap>span {position:relative;z-index:9;background:var(--panel);padding-inline:1px}
+.jack.traced {outline:3px solid var(--cable);outline-offset:3px}
+#cables.tracing .cable:not(.traced) {opacity:.15}
+#cables.tracing .cable.traced {stroke-width:5px;opacity:1}
+.traced-path:empty,.traced-path:not(:empty)+#status:not(.error) {display:none}
+.traced-path {font:12px/1.5 var(--mono);color:var(--teal);max-height:3em;overflow:auto}
+.traced-path:has(+#status.error) {display:none}
+.routing-console .route-card {border-color:#49545c;padding-block:14px}
+.route-card strong {color:var(--ink);font:500 13px/1.5 var(--body)}
+.route-card .inline,.route-card button,.route-card p,.route-card input {font-size:12px}
+.route-card .connection-ok {color:var(--teal)}
+.route-card button {padding-inline:10px}
+#cable-count {font:11px var(--mono);color:var(--teal)}
+#matrix {
+  grid-template-columns:124px repeat(16,minmax(23px,1fr));min-width:548px;
+  gap:1px;background:#bec5ba;padding:5px;border-color:#879a91
+}
+#matrix-point {display:block;font:500 12px/1.4 var(--body);min-height:32px;padding:3px 18px 8px}
+.matrix-scroll {scrollbar-color:#73847d #b8beb6;scroll-padding-left:127px;overscroll-behavior-inline:contain}
+.matrix-row,.matrix-col {font:10px/1.1 var(--mono);color:#243d36;border-radius:2px;padding:4px}
+.matrix-row {background:#cdd3c9;position:sticky;left:0;z-index:1;align-self:stretch;display:flex;align-items:center;font-size:9px}
+.matrix-col {height:91px;padding:6px 4px}
+.matrix-pin {min-height:24px;height:24px;background-color:#bdc5bc}
+.matrix-pin.axis {background-color:#deebdf}
+.matrix-pin:is(:hover,:focus-visible) {outline:2px solid #21594d;outline-offset:-2px}
+#matrix span.axis {color:white;background:#36584f}
+#matrix .matrix-pin[aria-pressed=true] {box-shadow:inset 0 0 0 2px #2542397a}
+.matrix-tools :is(select,button) {font-size:12px;min-height:32px}
+.cabinet.tools .sequencer {background:#1b2127;color:#d3dadf}
+.sequence-transport,.sequence-settings,.sequence-note,.sequence-row-labels {font:13px/1.5 var(--body);color:#c1cbd2}
+.sequence-transport button,.sequence-settings select,.sequence-transport input {font:500 13px var(--body)}
+.tools .seq-step {background:#292f36;border-top-color:#55616b;color:#c7cfd6}
+.tools .seq-step.current {border-top-color:var(--accent);background:#483d32;color:var(--accent)}
+.tools .seq-step.current input {border-color:#a07f5c;background:#332d26}
+.tools .seq-step strong {font:500 14px var(--mono)}
+.tools .seq-step.current strong::before {content:"";position:absolute;width:7px;height:7px;border-radius:50%;margin:6px 0 0 -14px;background:var(--accent);box-shadow:0 0 7px #efa46388}
+.sequence-settings select {font-size:13px}
+.sequence-note {margin-block:15px}
+#sequence {background:var(--teal);color:#142b28;border-color:var(--teal);font-weight:600}
+#sequence[aria-pressed=true] {background:#3d504d;color:var(--teal)}
+@media(min-width:1050px) {
+  .moog,.buchla {grid-column:1/-1}
+  .moog .module-row,.buchla .module-row {display:grid;grid-template-columns:5fr 7fr 5fr}
+  .buchla .module-row {grid-template-columns:5fr 3fr 3fr}
+  :is(.moog,.buchla) .controls {gap:14px 8px;justify-content:space-evenly}
+  :is(.moog,.buchla) .port-surface {display:grid;grid-template-columns:1fr 1fr;gap:15px}
+  .moog .port-surface {grid-template-columns:8fr 7fr}
+  :is(.moog,.buchla) .jacks {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  .moog .port-bank:first-child .jacks {grid-template-columns:repeat(8,minmax(0,1fr))}
+  .moog .port-bank:last-child .jacks {grid-template-columns:repeat(7,minmax(0,1fr))}
+  :is(.moog,.buchla) .jack-wrap {width:100%}
+}
+@media(min-width:1050px) and (max-width:1320px){
+  .moog .controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));justify-items:center}
+  .moog .module:nth-child(2) .controls {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:760px) {
+  .cabinet .cabinet-header {padding:13px 20px;gap:6px}
+  .cabinet .cabinet-header h2 {font-size:24px;letter-spacing:1px}
+  .cabinet .cabinet-header small {font-size:10px}
+  .cabinet .cabinet-number {font-size:10px}
+  .cabinet::before,.cabinet::after {top:13px;width:6px;height:6px}
+  .cabinet::before {left:6px}
+  .cabinet::after {right:6px}
+  .cabinet .ground {font-size:10px}
+  .matrix-row {font-size:9px}
+  #matrix-point {padding-left:10px;min-height:44px}
+  .cabinet-output {gap:5px 14px}
+  .cabinet-output input[type=range] {width:72px}
+  .controls {gap:12px 9px}
+  .control [data-value],.ems .control button[data-value] {font-size:10px}
+  .sequence-transport,.sequence-settings,.sequence-note,.sequence-row-labels {font-size:12px}
+}
+/* Reserve room for the numeric multiplier beneath each spectral band. */
+@media(max-width:450px) {
+  .fx .module:nth-child(3) .controls {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .fx .module:nth-child(3) [data-value] {padding-inline:2px}
+}
+@media(max-width:350px) {
+  .fx .module:nth-child(3) .controls {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(forced-colors:active) {
+  .cabinet input[type=range],#desk input[type=range] {appearance:auto}
+  .matrix-pin[aria-pressed=true] {border:3px solid Highlight}
+}

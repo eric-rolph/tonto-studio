@@ -14,6 +14,7 @@ export function setupKeyboard({engine, power, safe, sync}) {
     const key = document.createElement('button');
     key.className = 'key '+(black?'black':'white');
     key.dataset.note = note;
+    key.title = noteName(note).replace(' sharp','♯');
     key.tabIndex = note===current ? 0 : -1;
     key.setAttribute('aria-label',noteName(note));
     key.style.setProperty('--white',offset);
@@ -37,6 +38,10 @@ export function setupKeyboard({engine, power, safe, sync}) {
   resize();
   engine.addEventListener('notes',()=>{
     const active = new Set([...engine.notes.values()].map(item=>item.note));
+    const display = document.querySelector('#held-notes');
+    const notes = [...active].sort((a,b)=>a-b).map(n=>noteName(n).replace(' sharp','♯')).join('  ');
+    display.textContent = notes;
+    display.title = notes;
     for (const key of keys) key.classList.toggle('pressed', active.has(+key.dataset.note));
   });
   const press = safe(async (id, note) => {

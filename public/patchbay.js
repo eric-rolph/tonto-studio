@@ -12,7 +12,16 @@ function svgElement(tag, attributes = {}) {
   return element;
 }
 
-function cableCurve(start, end) {
+function cableCurve(start, end, rackWidth, lane=0) {
+  // Run long connections down the nearer side of the rack. Leave the center
+  // of intervening cabinets readable, without moving either patch point.
+  if (rackWidth && Math.abs(start.y-end.y)>300) {
+    const inset=4+lane%4*3;
+    const edge=start.x+end.x<rackWidth ? inset : rackWidth-inset;
+    const bend=Math.sign(end.y-start.y)*54;
+    return `M${start.x},${start.y} C${start.x},${start.y+bend} ${edge},${start.y} ${edge},${start.y+bend}
+      L${edge},${end.y-bend} C${edge},${end.y} ${end.x},${end.y-bend} ${end.x},${end.y}`;
+  }
   const distance = Math.hypot(end.x - start.x, end.y - start.y);
   const slack = Math.min(120, 18 + distance * .14);
   return `M${start.x},${start.y} C${start.x},${start.y + slack} ${end.x},${end.y + slack} ${end.x},${end.y}`;
@@ -57,7 +66,7 @@ export class PatchBay {
       if (this.gesture?.id === event.pointerId) this.cancel('Cable cancelled.');
     });
     document.addEventListener('pointerdown', event => {
-      if (this.pending && !event.target.closest('.jack, .rack-nav, #finder')) this.cancel();
+      if (this.pending && !event.target.closest('.jack, .rack-nav, #finder, #studio-map')) this.cancel();
     });
     window.addEventListener('keydown', event => {
       if (event.key === 'Escape' && this.pending && !document.querySelector('dialog[open]')) {
@@ -202,9 +211,12 @@ export class PatchBay {
       const input = this.jacks.find(j => j.dataset.jack === dest && j.dataset.type === 'input');
       if (!output || !input) return;
       const local = jack => { const p = center(jack); return { x: p.x - rect.left, y: p.y - rect.top }; };
-      const d = cableCurve(local(output), local(input));
+      const d = cableCurve(local(output), local(input), rect.width, index);
       const color = colors[index % colors.length];
-      this.cables.append(svgElement('path', { d, class: 'cable-shadow' }), svgElement('path', { d, class: 'cable', stroke: color }));
+      this.cables.append(svgElement('path', { d, class: 'cable-shadow' }), svgElement('path', {
+        d, class:'cable', stroke:color, 'data-source':src, 'data-dest':dest,
+        'aria-label':this.sourceNames[src]+' → '+this.destNames[dest]
+      }));
       for (const jack of [output, input]) {
         jack.classList.add('connected');
         jack.style.setProperty('--cable', color);

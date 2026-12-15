@@ -1,27 +1,53 @@
 import {validatePerformance,quantizeNotes,automatable} from './performance-model.js';
 import {controlName,setupMidiLearn} from './midi-learn.js';
 export function setupPerformance({engine,root,power,safe,status,syncControls,format,controls,families={},midiStorageKey,midiDefaultTarget}){
- root.innerHTML=`<div class="performance-heading"><div><span class="eyebrow">PERFORMANCE MEMORY</span><h2>Notes &amp; motion</h2></div><output id="performance-position" aria-live="off">STOPPED</output></div>
- <div class="performance-transport"><button id="performance-record" aria-pressed="false">Record loop</button><button id="performance-play" aria-pressed="false">Play loop</button><button id="performance-stop" disabled>Stop</button><label>Length <select id="performance-bars">${[1,2,4,8].map(n=>`<option value="${n}">${n} ${n===1?'bar':'bars'}</option>`).join('')}</select></label><label>Tempo <input type="number" id="performance-tempo" min="35" max="220"> BPM</label><span>4/4</span></div>
+ root.innerHTML=`<div class="performance-heading"><h2>Notes &amp; motion</h2><output id="performance-position" aria-live="off">STOPPED</output></div>
+ <div class="performance-transport"><div class="edit-actions"><button id="performance-record" aria-pressed="false">Record loop</button><button id="performance-play" aria-pressed="false">Play loop</button><button id="performance-stop" disabled>Stop</button></div><label>Length <select id="performance-bars">${[1,2,4,8].map(n=>`<option value="${n}">${n} ${n===1?'bar':'bars'}</option>`).join('')}</select></label><label>Tempo <input type="number" id="performance-tempo" min="35" max="220"> BPM</label><span>4/4</span></div>
  <div class="performance-options"><label><input type="checkbox" id="performance-loop"> Repeat</label><label><input type="checkbox" id="performance-click"> Metronome</label><label>Count-in <select id="performance-count"><option value="0">None</option><option value="4">1 bar</option><option value="8">2 bars</option></select></label><label><input type="checkbox" id="performance-overdub"> Overdub</label><label><input type="checkbox" id="capture-notes" checked> Record notes</label><label><input type="checkbox" id="capture-motion" checked> Record controls</label></div>
- <p class="performance-help">Choose notes, controls or both. Recording replaces only what you select. Use Overdub to layer a new pass. The click goes to the monitor only. Tempo stays fixed during capture and playback.</p>
+ <p class="performance-help">Recording replaces only the selected tracks. Use Overdub to layer a pass. The metronome stays off tape.</p>
  <div class="performance-preview"><canvas id="performance-roll" width="1000" height="132" aria-label="Recorded notes arranged by pitch and beat"></canvas><div id="performance-playhead" hidden></div></div>
- <p id="performance-summary" role="status"></p>
- <details class="performance-editor"><summary>Edit notes &amp; automation</summary><div class="inline"><button id="performance-add">Add note</button><label>Grid <select id="performance-grid"><option value=".25">1/16</option><option value=".5">1/8</option><option value="1">1/4</option></select></label><button id="performance-quantize">Quantize notes</button><button id="performance-clear">Clear loop</button></div><p class="performance-help">Beat positions start at 0. MIDI note 60 is C4. Master volume, tempo and mains are not recorded. Notes share the keyboard bus; each cabinet retains its mono or duo behavior.</p><div class="note-table-scroll"><table class="note-table"><thead><tr><th>Pitch (MIDI)</th><th>Start beat</th><th>Length</th><th>Velocity</th><th></th></tr></thead><tbody id="performance-notes"></tbody></table></div><div id="performance-lanes"></div></details>
+ <div class="loop-result"><p id="performance-summary" role="status"></p><a href="#clip-editor">Open piano roll</a></div>
+ <details class="performance-editor"><summary>Edit notes &amp; automation</summary><div class="inline"><button id="performance-add">Add note</button><label>Grid <select id="performance-grid"><option value=".25">1/16</option><option value=".5">1/8</option><option value="1">1/4</option></select></label><button id="performance-quantize">Quantize notes</button><button id="performance-clear">Clear loop</button></div><p class="performance-help">Beat positions start at 0. MIDI note 60 is C4. Master volume, tempo and mains stay outside automation.</p><div class="note-table-scroll"><table class="note-table"><thead><tr><th>Pitch (MIDI)</th><th>Start beat</th><th>Length</th><th>Velocity</th><th></th></tr></thead><tbody id="performance-notes"></tbody></table></div><div id="performance-lanes"></div></details>
  <details id="midi-learn-panel"></details>`;
  const $=s=>root.querySelector(s),active=new Map();let mode=null,start=0,tempo=108,buffer=null,captured=false,limit=false,restore={},started=false,heldBefore=new Map(),generation=0;
  const clip=()=>engine.state.performance,beats=()=>clip().bars*4;
  const targetPart=()=>engine.state.parts?.[engine.activePart]?.enabled?engine.activePart:null;
  function beat(){return (engine.ctx.currentTime-start)*tempo/60;}
  function changed(){engine.state.performance=validatePerformance(clip(),controls);engine.configure();render();engine.history?.flush();}
- function draw(){const c=clip(),canvas=$('#performance-roll'),ctx=canvas.getContext('2d'),ratio=Math.min(devicePixelRatio||1,2),w=Math.max(1,canvas.clientWidth),h=132;canvas.width=Math.round(w*ratio);canvas.height=h*ratio;ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle='#151a1e';ctx.fillRect(0,0,w,h);const lo=Math.min(48,...c.notes.map(n=>n.note)),hi=Math.max(72,...c.notes.map(n=>n.note)),row=(h-24)/(hi-lo+1);ctx.font='11px monospace';for(let b=0;b<c.bars*4;b++){const x=b/(c.bars*4)*w;ctx.strokeStyle=b%4===0?'#657579':'#303b40';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();if(b%4===0){ctx.fillStyle='#a4b5be';ctx.fillText(String(b/4+1),x+5,14);}}for(const n of c.notes){ctx.fillStyle=`rgba(233,171,104,${.35+n.velocity*.65})`;ctx.fillRect(n.at/(c.bars*4)*w,22+(hi-n.note)*row,Math.max(2,n.length/(c.bars*4)*w-1),Math.max(2,row-1));}}
- function render(){const c=clip(),locked=!!(mode||engine.transport?.running||engine.transport?.starting);$('#performance-bars').value=c.bars;$('#performance-tempo').value=engine.params.tempo;$('#performance-count').value=c.countIn;$('#performance-loop').checked=c.loop;$('#performance-click').checked=c.click;
+ function draw(){
+  const c=mode==='record'&&started?buffer:clip(),canvas=$('#performance-roll'),ctx=canvas.getContext('2d');
+  const ratio=Math.min(devicePixelRatio||1,2),w=Math.max(1,canvas.clientWidth),h=132;
+  const notes=c===buffer?[...c.notes,...active.values()]:c.notes;
+  const lo=Math.min(48,...notes.map(n=>n.note)),hi=Math.max(72,...notes.map(n=>n.note)),row=(h-28)/(hi-lo+1);
+  if(canvas.width!==Math.round(w*ratio))canvas.width=Math.round(w*ratio);
+  if(canvas.height!==Math.round(h*ratio))canvas.height=Math.round(h*ratio);
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  ctx.fillStyle='#151a1e';ctx.fillRect(0,0,w,h);
+  ctx.fillStyle='#20282e';ctx.fillRect(0,0,w,21);
+  ctx.font='11px monospace';
+  for(let b=0;b<c.bars*4;b++){
+   const x=b/(c.bars*4)*w;
+   ctx.fillStyle=b%4===0?'#56636c':'#303b40';ctx.fillRect(Math.floor(x),0,1,h);
+   if(b%4===0){ctx.fillStyle='#c3d1d8';ctx.fillText(String(b/4+1),x+5,14);}
+  }
+  if(!notes.length){
+   ctx.fillStyle='#afc0c9';ctx.font='13px system-ui';ctx.textAlign='center';
+   ctx.fillText(mode==='record'?'Play a key to capture notes':Object.keys(c.lanes).length?'Automation only':'Record a phrase or open the piano roll',w/2,80,w-20);
+   ctx.textAlign='left';
+  }
+  for(const n of notes){
+   ctx.fillStyle=n.length?`rgba(242,179,111,${.4+n.velocity*.6})`:'#ff918c';
+   const length=n.length??Math.max(0,beat()-n.at);
+   ctx.fillRect(n.at/(c.bars*4)*w,24+(hi-n.note)*row,Math.max(2,length/(c.bars*4)*w-1),Math.max(2,row-1));
+  }
+ }
+ function render(){root.dataset.mode=mode||'stopped';const c=clip(),locked=!!(mode||engine.transport?.running||engine.transport?.starting);$('#performance-bars').value=c.bars;$('#performance-tempo').value=engine.params.tempo;$('#performance-count').value=c.countIn;$('#performance-loop').checked=c.loop;$('#performance-click').checked=c.click;
   for(const id of ['performance-bars','performance-tempo','performance-count','performance-loop','capture-notes','capture-motion','performance-overdub','performance-add','performance-quantize','performance-clear'])$('#'+id).disabled=id==='performance-tempo'?!!mode:locked;
   $('#performance-click').disabled=locked&&!mode;
   for(const el of document.querySelectorAll('#tempo,#transport-tempo'))el.disabled=!!mode;
   $('#performance-record').disabled=!!mode;$('#performance-play').disabled=!!mode||!(c.notes.length||Object.keys(c.lanes).length);$('#performance-stop').disabled=!mode;
   $('#performance-record').setAttribute('aria-pressed',String(mode==='record'));$('#performance-play').setAttribute('aria-pressed',String(mode==='play'));
-  $('#performance-summary').textContent=`${c.notes.length} ${c.notes.length===1?'note':'notes'} · ${Object.keys(c.lanes).length} automation ${Object.keys(c.lanes).length===1?'lane':'lanes'} · ${c.bars} ${c.bars===1?'bar':'bars'}. Included in patch and session saves.`;
+  $('#performance-summary').textContent=`${c.notes.length} ${c.notes.length===1?'note':'notes'} · ${Object.keys(c.lanes).length} automation ${Object.keys(c.lanes).length===1?'lane':'lanes'} · ${c.bars} ${c.bars===1?'bar':'bars'}`;
   const rows=$('#performance-notes');rows.replaceChildren();c.notes.forEach((n,i)=>{const tr=document.createElement('tr');for(const [key,min,max,step] of [['note',0,127,1],['at',0,beats()-.01,.01],['length',.01,beats(),.01],['velocity',.01,1,.01]]){const td=document.createElement('td'),input=document.createElement('input');input.type='number';Object.assign(input,{min,max,step,value:Math.round(n[key]*1000)/1000,disabled:locked});input.setAttribute('aria-label',`Note ${i+1} ${key}`);input.onchange=()=>{if(input.value===''){input.value=n[key];return;}n[key]=Math.max(min,Math.min(max,+input.value));changed();};td.append(input);tr.append(td);}const td=document.createElement('td'),button=document.createElement('button');button.textContent='Remove';button.disabled=locked;button.setAttribute('aria-label',`Remove note ${i+1}`);button.onclick=()=>{c.notes.splice(i,1);changed();};td.append(button);tr.append(td);rows.append(tr);});
   const lanes=$('#performance-lanes');lanes.replaceChildren();for(const [key,points]of Object.entries(c.lanes)){const row=document.createElement('div'),label=document.createElement('span'),button=document.createElement('button');row.className='mapping-row';label.textContent=controlName(key,controls,families)+` · ${points.length} points`;button.textContent='Remove lane';button.disabled=locked;button.onclick=()=>{delete c.lanes[key];changed();};row.append(label,button);lanes.append(row);}draw();
  }
@@ -95,6 +121,7 @@ export function setupPerformance({engine,root,power,safe,status,syncControls,for
  });
  engine.addEventListener('noteaction',e=>{if(mode!=='record'||!$('#capture-notes').checked)return;const at=beat(),n=e.detail;if(n.on&&(n.part||null)!==targetPart())return;if(at<0){if(n.on)heldBefore.set(n.id,{note:n.note,velocity:n.velocity});else heldBefore.delete(n.id);return;}if(at>=beats())return;beginHeld();closeNote(n.id,at);if(n.on)active.set(n.id,{at,note:n.note,velocity:n.velocity});});
  engine.addEventListener('meter',e=>{if(!mode||mode==='starting')return;beginHeld();const p=e.detail.performance;if(!p)return;const at=beat();if(at>=beats()&&(mode==='record'||!clip().loop))return finish();const position=at<0?at:p.position;for(const key of document.querySelectorAll('.key'))key.classList.toggle('loop-note',mode==='play'&&(p.notes||[]).includes(+key.dataset.note));$('#performance-position').textContent=at<0?`COUNT IN · ${Math.ceil(-at)}`:`${mode==='record'?'REC':'PLAY'} · BAR ${Math.floor(position/4)+1} · ${Math.floor(position%4)+1}`;
+  if(mode==='record'&&at>=0)draw();
   $('#performance-playhead').hidden=at<0;$('#performance-playhead').style.left=Math.max(0,Math.min(100,position/beats()*100))+'%';
   if(mode==='play')for(const [key,value]of Object.entries(p.values||{})){const c=controls[key],output=document.querySelector(`[data-value="${key}"]`);if(output)output.textContent=format(value,c);for(const el of document.querySelectorAll(`[data-param="${key}"]${key==='expression'?',#expression':''}`)){if(el.type==='checkbox')el.checked=value>.5;else el.value=c.log?Math.log(value/c.min)/Math.log(c.max/c.min):value;}const dial=document.querySelector(`[data-dial="${key}"]`);if(dial)dial.style.setProperty('--turn',(-135+270*(c.log?Math.log(value/c.min)/Math.log(c.max/c.min):(value-c.min)/(c.max-c.min)))+'deg');}
  });
