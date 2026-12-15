@@ -6,7 +6,26 @@ export class RecoveryStore{
  read(){const result={};return this.transaction(['state','audio','chunks'],'readonly',tx=>{tx.objectStore('state').get('current').onsuccess=e=>result.state=e.target.result;result.audio=new Map();result.chunks=[];tx.objectStore('audio').openCursor().onsuccess=e=>{const c=e.target.result;if(c){result.audio.set(c.key,c.value);c.continue();}};tx.objectStore('chunks').openCursor().onsuccess=e=>{const c=e.target.result;if(c){result.chunks.push(c.value);c.continue();}};return result;});}
  enqueue(run){const next=this.queue.then(run);this.queue=next.catch(()=>{});return next;}
  chunk(id,index,channels){return this.enqueue(()=>this.transaction(['chunks'],'readwrite',tx=>tx.objectStore('chunks').put({id,index,channels},id+':'+String(index).padStart(7,'0'))));}
- checkpoint(state,audio,completed=[]){return this.enqueue(()=>this.transaction(['state','audio','chunks'],'readwrite',tx=>{tx.objectStore('state').put(state,'current');for(const [id,data]of audio)tx.objectStore('audio').put(data,id);const keep=new Set(state.takes.map(t=>t.id));tx.objectStore('audio').openCursor().onsuccess=e=>{const c=e.target.result;if(c){if(!keep.has(c.key))c.delete();c.continue();}};tx.objectStore('chunks').openCursor().onsuccess=e=>{const c=e.target.result;if(c){if(completed.includes(c.value.id)||c.value.id!==state.record?.id)c.delete();c.continue();}};}));}
+ checkpoint(state,audio){return this.enqueue(()=>this.transaction(['state','audio','chunks'],'readwrite',tx=>{
+   tx.objectStore('state').put(state,'current');
+   const recordings=tx.objectStore('audio'),chunks=tx.objectStore('chunks');
+   for(const [id,data]of audio)recordings.put(data,id);
+   // Cleaning up obsolete takes must not deserialize every multi-minute buffer
+   // on each parameter change. The journal key starts with the recording ID.
+   const keep=new Set(state.takes.map(t=>t.id));
+   recordings.openKeyCursor().onsuccess=e=>{
+     const cursor=e.target.result;
+     if(!cursor)return;
+     if(!keep.has(cursor.key))recordings.delete(cursor.key);
+     cursor.continue();
+   };
+   if(!state.record)chunks.clear();
+   else{
+     const prefix=state.record.id+':';
+     chunks.delete(IDBKeyRange.upperBound(prefix,true));
+     chunks.delete(IDBKeyRange.lowerBound(prefix+'\uffff'));
+   }
+ }));}
  clear(){return this.enqueue(()=>this.transaction(['state','audio','chunks'],'readwrite',tx=>{for(const name of ['state','audio','chunks'])tx.objectStore(name).clear();}));}
 }
 export const serializeAudio=b=>b?{rate:b.sampleRate,channels:Array.from({length:b.numberOfChannels},(_,c)=>b.getChannelData(c).slice())}:null;
@@ -16,7 +35,7 @@ export function setupRecovery({app,engine,tape,getPatch,loadPatch,status}){
  const note=row.querySelector('#recovery-status'),button=id=>row.querySelector(id);let store,owner=false,enabled=true,ready=false,record=null,index=0,stored=new Set(),timer,release,saveSequence=0,epoch=0,suppressed=false,clearing=false,dirtyAfterClear=false;
  const fail=e=>{enabled=false;button('#recovery-retry').hidden=!ready||!owner;button('#recovery-save').disabled=true;note.textContent='Recovery paused: '+e.message+'. Use Save session for a file backup.';status(note.textContent,true);};
  const patch=()=>{const p=structuredClone(getPatch());if(engine.snapshotPerformance)p.performance=engine.snapshotPerformance();if(p.partFocus&&p.parts?.[p.partFocus]){const c=p.parts[p.partFocus].clips.find(c=>c.id===p.parts[p.partFocus].active);if(c)c.performance=structuredClone(p.performance);}p.sequencer=false;return p;};
- async function save(){if(!ready||!owner||!enabled||suppressed||clearing)return;clearTimeout(timer);const version=epoch,request=++saveSequence;note.textContent='Saving recovery…';try{const audio=[];for(const t of tape.takes)if(!stored.has(t.id))audio.push([t.id,{wet:serializeAudio(t.wet),dry:serializeAudio(t.dry)}]);const state={version:1,updated:Date.now(),patch:patch(),record,settings:Object.fromEntries(['speed','saturation','wow','flutter','reverse','loop','exportFormat','dither','loopBars'].map(k=>[k,tape[k]])),takes:tape.takes.map(({wet,dry,...t})=>t)};await store.checkpoint(state,audio,tape.takes.map(t=>t.id));if(version!==epoch)return;for(const [id]of audio)stored.add(id);if(request===saveSequence&&enabled)note.textContent=(record?'Recording protected through the latest stored chunk.':'Recovery saved locally.')+' '+new Date(state.updated).toLocaleTimeString();}catch(e){fail(e);}}
+ async function save(){if(!ready||!owner||!enabled||suppressed||clearing)return;clearTimeout(timer);const version=epoch,request=++saveSequence;note.textContent='Saving recovery…';try{const audio=[];for(const t of tape.takes)if(!stored.has(t.id))audio.push([t.id,{wet:serializeAudio(t.wet),dry:serializeAudio(t.dry)}]);const state={version:1,updated:Date.now(),patch:patch(),record,settings:Object.fromEntries(['speed','saturation','wow','flutter','reverse','loop','exportFormat','dither','loopBars'].map(k=>[k,tape[k]])),takes:tape.takes.map(({wet,dry,...t})=>t)};await store.checkpoint(state,audio);if(version!==epoch)return;for(const [id]of audio)stored.add(id);if(request===saveSequence&&enabled)note.textContent=(record?'Recording protected through the latest stored chunk.':'Recovery saved locally.')+' '+new Date(state.updated).toLocaleTimeString();}catch(e){fail(e);}}
  function schedule(){if(clearing){dirtyAfterClear=true;return;}if(ready&&owner&&enabled){suppressed=false;clearTimeout(timer);timer=setTimeout(save,250);}}
  engine.addEventListener('patchchange',schedule);tape.addEventListener('change',schedule);tape.addEventListener('edit',schedule);
  tape.addEventListener('recordstart',e=>{suppressed=false;record={id:e.detail.id,rate:e.detail.rate,name:'Recovered recording'};index=0;save();});

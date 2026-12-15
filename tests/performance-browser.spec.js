@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 test.beforeEach(async({page})=>{await page.goto('/');});
 async function settings(page){await page.locator('#performance-bars').selectOption('1');await page.locator('#performance-count').selectOption('0');await page.locator('#performance-tempo').fill('220');await page.locator('#performance-tempo').press('Tab');}
 test('capture keys, sustain and a control sweep; edit, quantize, replay actual audio and stop',async({page})=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await settings(page);await page.locator('#performance-record').click();await page.waitForTimeout(150);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await settings(page);await page.locator('#performance-record').click();await expect(page.locator('#performance-position')).toContainText('REC');
  await page.evaluate(()=>{studio.engine.on(60,.8,'test');studio.engine.set('moog.cutoff',500);studio.engine.sustainPedal(true);studio.engine.off('test');});await page.waitForTimeout(150);await page.evaluate(()=>{studio.engine.set('moog.cutoff',1500);studio.engine.sustainPedal(false);});
  await expect(page.locator('#performance-record')).toBeEnabled({timeout:4000});expect(await page.evaluate(()=>studio.engine.state.performance.notes.length)).toBe(1);expect(await page.evaluate(()=>studio.engine.state.performance.notes[0].length)).toBeGreaterThan(.3);expect(await page.evaluate(()=>studio.engine.state.performance.lanes['moog.cutoff'].length)).toBeGreaterThan(1);
  await page.locator('.performance-editor summary').click();await page.locator('[aria-label="Note 1 note"]').fill('67');await page.locator('[aria-label="Note 1 note"]').press('Tab');await page.locator('#performance-quantize').click();expect(await page.evaluate(()=>studio.engine.state.performance.notes[0].at% .25)).toBe(0);
@@ -24,7 +24,7 @@ test('performance loop exports and imports with patch JSON and fits small screen
 });
 
 test('factory patch changes keep the phrase and saving during capture completes its notes',async({page})=>{
- await settings(page);await page.locator('#performance-record').click();await page.waitForTimeout(150);await page.evaluate(()=>studio.engine.on(64,.9,'capture'));await page.waitForTimeout(180);
+ await settings(page);await page.locator('#performance-record').click();await expect(page.locator('#performance-position')).toContainText('REC');await page.evaluate(()=>studio.engine.on(64,.9,'capture'));await page.waitForTimeout(180);
  const waiting=page.waitForEvent('download');await page.locator('#export-patch').click();const path=await (await waiting).path();expect(await page.evaluate(()=>studio.performanceUI.mode)).toBeNull();expect(await page.evaluate(()=>studio.engine.state.performance.notes.length)).toBe(1);await page.evaluate(()=>studio.engine.off('capture'));
  await page.locator('#preset').selectOption({label:'02 / West coast cycles'});expect(await page.evaluate(()=>studio.engine.state.performance.notes.length)).toBe(1);await page.locator('#import-patch').setInputFiles(path);expect(await page.evaluate(()=>studio.engine.state.performance.notes[0].note)).toBe(64);
 });

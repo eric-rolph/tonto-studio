@@ -1,5 +1,15 @@
 # Session, performance and audio update
 
+## Playing desk
+
+The six channel strips control the same level and pan parameters as the five instrument cabinets and Spectral studio. The number under each fader is gain in decibels. The adjacent meter shows channel peaks before desk mute. The output meter shows the highest sample peak across the monitor channels. Monitor gain and the scope’s display gain are independent.
+
+Mute and Solo affect the monitor and newly recorded cabinet mix. They preserve the patch bus, existing takes and the separate microphone stem. Multiple channels can solo together. Clear M/S resets temporary mixer choices. Loading a patch or session resets them too. Undo and Redo keep them in place. Independent part mutes are saved separately in Parts.
+
+The desk’s play button starts the shared transport. Stop cancels a pending start, stops playback and finishes an active recording. The red circle starts or finishes a tape take. The counter reads bar, beat and sixteenth, switching to elapsed time during a take. Press Space outside form controls to play or stop. On phones, the keys show one octave for touch. Octave buttons and Z/X transpose the instrument. Tab to the keybed, use left and right to select a note and hold Enter or Space to play.
+
+Press / or choose Find to jump to a section, parameter or jack, including controls inside the folded ARP panel. Select a jack first to restrict results to the other end of a cable. Press Enter on a result to connect it. Escape closes Find, then Escape cancels a loose cable. Dial values are editable in their labeled units. Double-click a dial or slider to reset it. Hold Shift while dragging a dial for fine adjustment.
+
 ## Recovery
 
 Patches, shared phrases, cabinet clips and chains, calibration profiles, tape settings, trims, fades and recordings are recovered automatically on this browser and origin. Recovery does not start audio, reopen a microphone or restart a sequence. Completed takes are stored once; unfinished recordings write an incremental audio journal. A renderer-crash test verifies recovery of the journal.
@@ -34,19 +44,19 @@ New clip, Duplicate, Delete clip and the editable chain list manage the bank. Re
 
 In Clip editor, double-click adds a note, dragging moves it, and its right edge or Shift-drag changes length. Arrow keys move selected notes; Shift-arrow changes length; Delete removes. Numeric note fields remain available in Notes & motion. Automation supports step, linear and smooth segments, draggable points and numeric point values. Linear/smooth values interpolate in parameter units before the instrument's parameter smoothing.
 
-MIDI file import accepts SMF type 0/1 musical-tick files, notes, velocities, track names, channels and initial tempo. Long tracks become eight-bar clips; overflowing clip/note capacity rejects the import without changing the session. Imported clips retain each track's channel assignment; multiple tracks assigned to one cabinet are stored as separate clips. Mid-file tempo maps, controller events, program changes and SMPTE timing are not imported. Export writes type 1 notes at 960 ticks per quarter note, with one track per enabled cabinet and the selected clip/chain. Synth-control automation remains in Studio patch/session files rather than MIDI CCs.
+MIDI file import accepts SMF type 0/1 musical-tick files, notes, velocities, track names, channels and initial tempo. Import preserves trailing silent bars, splits long tracks into clips, and supports up to five independent MIDI channels. Exceeding the channel, clip or note capacity rejects the entire import before changing the session. Imported clips retain each track's channel assignment; multiple tracks assigned to one cabinet are stored as separate clips. Mid-file tempo maps, controller events, program changes and SMPTE timing are not imported. Export writes type 1 notes at 960 ticks per quarter note, with one track per enabled cabinet and the selected clip/chain. Synth-control automation remains in Studio patch/session files rather than MIDI CCs.
 
 ## Tape and file formats
 
 Take edits are nondestructive: trim in/out, fade in/out, gain, mute, offset, speed and reverse affect playback and the mixed export. Fades use source-time seconds and follow tape speed. Stem downloads retain original untrimmed audio. There are at most eight takes of three minutes each; mixed renders are capped at twelve minutes. The source recordings remain float audio in recovery and session files.
 
-Mixed WAV and stem exports offer 16-bit PCM, 24-bit PCM (default), or 32-bit IEEE float. Optional TPDF dither applies only to PCM; float preserves samples beyond full scale instead of integer clipping. A render worker keeps export off the UI thread. Higher bit depth preserves numerical precision; it does not establish hardware fidelity.
+Mixed WAV and stem exports offer 16-bit PCM, 24-bit PCM (default), or 32-bit IEEE float. Optional TPDF dither applies only to PCM; float preserves samples beyond full scale instead of integer clipping. Mixed exports follow the audible region or the selected musical loop length without extra padding. After export, check the duration and peak report for clipping. A render worker keeps export off the UI thread. Higher bit depth preserves numerical precision; it does not establish hardware fidelity.
 
 ## Processors and output
 
 TONTO's Spectral studio adds a signed frequency shifter and six-stage phaser, with patchable inputs and outputs and monitor selections. The shifter uses a 127-tap windowed Hilbert pair with a matched 63-sample delay. It translates frequencies in hertz. Opposite-sideband rejection is tested at ±200 Hz shifts of a 1 kHz tone, not claimed uniformly across the audio band. The phaser uses six all-pass stages, modulated frequency, feedback and wet/dry mix.
 
-Each audio cabinet has a Rear control. Quad monitoring sends front L/R and rear L/R to output channels 1–4 and requires the selected browser output to expose four channels. Stereo monitoring uses the cabinet stereo mixes independent of Rear position. The live scope in quad mode shows the synth's stereo mix; tape playback and click remain in the front pair. Tape recording/export remains stereo. The channel-identification WAV uses an explicit four-channel WAVEFORMATEXTENSIBLE mask. A two-channel device refuses quad selection and keeps stereo active.
+Each audio cabinet has a Rear control. Quad monitoring sends front L/R and rear L/R to output channels 1–4 and requires the selected browser output to expose four channels. Stereo monitoring uses the cabinet stereo mixes independent of Rear position. Quad monitoring displays all four channels separately. Tape playback and the metronome stay in the front pair. Tape recording/export remains stereo. The channel-identification WAV uses an explicit four-channel WAVEFORMATEXTENSIBLE mask. A two-channel device refuses quad selection and keeps stereo active.
 
 ## Calibration and what is still unverified
 
@@ -55,6 +65,10 @@ Calibration profiles apply oscillator offset/tracking, filter cutoff/resonance a
 For a hardware comparison, record the instrument revision, warm-up time, waveform, note, control settings, gate duration, gain staging, interface and native file sample rate. Use unprocessed WAVs. Measure oscillator pitch at several octaves and pulse widths; filter responses at several cutoff/resonance/drive levels; envelope rise/decay/release at several settings; and tape speed, noise, frequency response and modulation over sustained tones. Use Reference lab's local waveform/spectrum/envelope comparison for matched model renders. Keep the original recording and exported report beside the profile. No undocumented commercial sample or artist patch is treated as circuit calibration.
 
 Near-identical analog recreation remains **unverified**. Circuit topology, nonlinear behavior, component variation, vactrol memory, spring dispersion and tape hysteresis remain approximations. The existing Easel percussion fit is still a single-recording approximation, not a hardware model certification.
+
+## Playing desk validation
+
+A local Chromium run recorded 8,640,000 finite frames at 48 kHz, recovered the full three-minute take after reload, added seven short layers and refused a ninth take. The stereo 32-bit float WAV was 69,120,056 bytes, including the header. Additional checks cover hard-panned and opposite-phase signals, halved and reversed tape speed at the trim boundary, control entry, Undo and Redo while recording, keyboard focus, and clip editing. The latest device tests use simulated inputs. The earlier hardware observations below are historical.
 
 ## Validation — September 25, 2026
 

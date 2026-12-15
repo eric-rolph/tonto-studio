@@ -19,19 +19,33 @@ export function describeMidi(data) {
   return {channel, kind:({160:'Key pressure',192:'Program',208:'Pressure'})[type], text:String(a)};
 }
 
+// Device IDs are opaque. Escape separators before appending the channel and
+// note, so removing port "keys" cannot release notes belonging to "keys-2".
+const portPrefix=input=>'midi-'+input.id.replaceAll('%','%25').replaceAll('-','%2D')+'-';
+
+export function releaseMidiBend(engine, prefix='midi-') {
+  if (!engine.midiBend?.owner.startsWith(prefix)) return;
+  const {value}=engine.midiBend;
+  engine.midiBend=null;
+  if (engine.params.bend===value) engine.set('bend',0);
+}
+
 export function setMidiSelection(engine, raw) {
   engine.midiFilter = midiSelection(raw);
-  for (const owner of [...(engine.pedals || [])]) if (owner.startsWith('midi-')) engine.sustainPedal(false, owner);
   engine.dropNotes(id => String(id).startsWith('midi-'));
+  for (const owner of [...(engine.pedals || [])]) if (owner.startsWith('midi-')) engine.sustainPedal(false, owner);
+  releaseMidiBend(engine);
   engine.dispatchEvent(new Event('midifilter'));
 }
 
 export function bindMidiInputs(engine) {
   const inputs = [...engine.midiAccess.inputs.values()].filter(input => input.state !== 'disconnected');
-  for (const input of engine.boundMidi || []) if (!inputs.some(next => next.id === input.id)) {
+  for (const input of engine.boundMidi || []) if (!inputs.includes(input)) {
     input.onmidimessage = null;
-    engine.dropNotes(id => String(id).startsWith('midi-' + input.id + '-'));
-    for (const owner of [...(engine.pedals || [])]) if (owner.startsWith('midi-' + input.id + '-')) engine.sustainPedal(false, owner);
+    const prefix=portPrefix(input);
+    engine.dropNotes(id => String(id).startsWith(prefix));
+    for (const owner of [...(engine.pedals || [])]) if (owner.startsWith(prefix)) engine.sustainPedal(false, owner);
+    releaseMidiBend(engine,prefix);
   }
   engine.boundMidi = inputs;
   for (const input of inputs) input.onmidimessage = ({data, timeStamp}) => {
@@ -45,18 +59,26 @@ export function bindMidiInputs(engine) {
     if (data[0] >= 240) { engine.dispatchEvent(new CustomEvent('midirealtime', {detail})); return; }
     if (!accepted) return;
     const [status, n, v] = data, type = status & 240, channel = status & 15;
-    const owner = `midi-${input.id}-${channel}`, id = `${owner}-${n}`;
+    const owner = portPrefix(input)+channel, id = `${owner}-${n}`;
     if (type === 144 && v) engine.routeMidiOn ? engine.routeMidiOn(n, v / 127, id, channel) : engine.on(n, v / 127, id, false);
     if (type === 128 || (type === 144 && !v)) engine.routeMidiOff ? engine.routeMidiOff(id) : engine.off(id);
-    if (type === 224) engine.set('bend', (((v << 7) | n) - 8192) / 8192 * 2);
+    if (type === 224) {
+      const value = (((v << 7) | n) - 8192) / 8192 * 2;
+      engine.set('bend',value);
+      engine.midiBend=value?{owner,value}:null;
+    }
     if (type === 176) {
       if (n === 64) engine.sustainPedal(v >= 64, owner);
       if (n === 120 || n === 123) {
-        engine.sustainPedal(false, owner);
         engine.dropNotes(key => String(key).startsWith(owner + '-'));
+        engine.sustainPedal(false, owner);
       }
       const modTarget = Object.hasOwn(engine.params, 'expression') ? 'expression' : 'mod';
-      if (n === 121) { engine.sustainPedal(false, owner); engine.set('bend', 0); engine.set(modTarget, 0); }
+      if (n === 121) {
+        engine.sustainPedal(false,owner);
+        if (!engine.midiBend || engine.midiBend.owner===owner) { engine.set('bend',0); engine.midiBend=null; }
+        engine.set(modTarget,0);
+      }
       const useDefault = engine.dispatchEvent(new CustomEvent('midicc', {cancelable:true, detail:{device:input.id,name:input.name,channel,cc:n,value:v}}));
       if (useDefault) {
         if (n === 1 || n === 11) engine.set(modTarget, v / 127);

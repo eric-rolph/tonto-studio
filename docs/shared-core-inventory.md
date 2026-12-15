@@ -2,9 +2,9 @@
 
 `eric-rolph/tonto-studio` and `eric-rolph/arp-2600-studio` share a common browser-studio runtime for MIDI, tape recording, sessions, crash recovery, calibration, patch libraries, performance sequencing, and patchbay interaction.
 
-## Byte-Identical Core Modules (32 files)
+## Tracked core modules (32 files)
 
-Every file below is byte-for-byte identical (LF-normalized) across both repositories and is pinned by SHA-256 in [`scripts/shared-manifest.json`](../scripts/shared-manifest.json), verified automatically on every `npm run check` and in Cloud CI (`.github/workflows/ci.yml`).
+The [shared manifest](../scripts/shared-manifest.json) pins LF-normalized SHA-256 hashes for this repository. Both local checks and CI verify them. The studios previously shared identical versions of all 32 modules. TONTO has since revised the tape, MIDI, history, performance, patchbay and recovery paths. Passing this check verifies the local baseline only. The sibling repository needs its own review and tests before adopting the changes.
 
 ### Tape, Recording & WAV Export
 - `public/tape.js` — multitrack tape deck controller, stem recording, and export orchestration
@@ -58,10 +58,10 @@ These modules share the same role across both studios but are genuinely studio-s
 | --- | --- |
 | `public/preset-preview-render.js` | `ModularCore` + `PerformanceClock` (TONTO) vs `SynthCore` (ARP 2600) |
 | `public/interface.css` | Instrument theme palette and cabinet-specific layout spacing |
-| `public/_headers` | `tonto-studio` allows Google Fonts (`https://fonts.googleapis.com` / `https://fonts.gstatic.com`) for `style.css` and enforces `X-Frame-Options: DENY` + `frame-ancestors 'none'` |
+| `public/_headers` | `tonto-studio` restricts fonts to the local origin for `style.css` and enforces `X-Frame-Options: DENY` + `frame-ancestors 'none'` |
 
 ## Keeping Both Studios in Sync
 
-1. When modifying any of the 32 manifest-tracked core modules, apply the same change to both `tonto-studio` and `arp-2600-studio`.
-2. Run `node scripts/check.mjs --update-manifest` in both repositories to recompute the LF-normalized SHA-256 hashes in `scripts/shared-manifest.json` identically.
-3. Run `npm run check` in both repositories — `scripts/check.mjs` fails immediately if any tracked file diverges from `scripts/shared-manifest.json`.
+1. Compare the intended files with their counterparts and inspect the integration points for each studio.
+2. Apply compatible changes in each repository under review. Preserve studio-specific defaults and exercise both normal and optional features.
+3. Run `node scripts/check.mjs --update-manifest` after reviewing the changes, then run `npm run check` and `npm run test:browser` in each updated checkout.

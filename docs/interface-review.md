@@ -1,4 +1,12 @@
-# Interface review — September 25, 2026
+# Interface review
+
+## Playing desk
+
+The first screen combines patch selection, six live channel strips, the scope, shared transport and keyboard. The rack retains the cabinet palettes, wood surrounds, named cables and direct controls. The desk uses local fonts and a compact keybed on narrow screens. The [workflow guide](studio-completion.md) covers mixer behavior, keyboard controls and Find.
+
+The browser suite checks first-screen key access, narrow layouts, keyboard navigation, control precision, patch selection, channel isolation, recording, and Undo during capture. Physical MIDI hardware and multi-output interfaces still need separate validation.
+
+## September 25, 2026
 
 The changes retain the rack layout, wood frames and individual instrument palettes. They address readability and repeated interaction patterns.
 
