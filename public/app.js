@@ -1,3 +1,4 @@
+import {setupTracing,setupMatrixNavigation} from './rack-ui.js';
 import {setupKeyboard} from './keyboard.js';
 import {setupFinder} from './finder.js';
 import {setupDesk, setupMixer} from './desk.js';
@@ -69,7 +70,13 @@ $('#connect-route').onclick=()=>doPatch($('#route-dest').value,$('#route-source'
 $('#patch-mic').onclick=()=>{$('#cab-bridge').scrollIntoView({block:'center',behavior:'instant'});patchBay.begin($('[data-jack="bridge.mic"]'));};
 $('#clear-patch').onclick=()=>{engine.state.routes={};engine.state.cables={};engine.configure();sequenceUI.sync();patchBay.cancel();patchBay.draw();renderRoutes();status('Patch cables removed. Normal connections restored.');};
 $('#toggle-cables').onclick=()=>{const hidden=$('#rack').classList.toggle('hide-cables');$('#toggle-cables').textContent=hidden?'Show cables':'Hide cables';$('#toggle-cables').setAttribute('aria-pressed',String(hidden));};
-function renderRoutes(){const root=$('#route-list');root.replaceChildren();$('#cable-count').textContent=Object.keys(engine.routes).length+' PATCHES';for(const [dest,source]of Object.entries(engine.routes)){
+function renderRoutes(){
+ const routes=Object.entries(engine.routes), first=routes[0];
+ const summary=first ? sourceNames[first[1]]+' → '+destNames[first[0]] : 'Normal connections';
+ $('#patch-path span').textContent=first ? families[ports[first[1]].family].name+' → '+families[ports[first[0]].family].name : summary;
+ $('#patch-path strong').textContent=routes.length===1?'1 cable':routes.length+' cables';
+ $('#patch-path').title=summary+' · Inspect cables';
+ const root=$('#route-list');root.replaceChildren();$('#cable-count').textContent=routes.length===1?'1 CABLE':routes.length+' CABLES';for(const [dest,source]of Object.entries(engine.routes)){
  const card=document.createElement('div');card.className='route-card';const title=document.createElement('strong');title.textContent=fullName(source)+' → '+fullName(dest);card.append(title);const settings=engine.state.cables[dest]||={gain:1};
  const row=document.createElement('div');row.className='inline';for(const [key,label]of [['adapter','Adapter'],['scale','Pitch scaler'],['trigger','Trigger converter']]){const l=document.createElement('label'),cb=document.createElement('input');cb.type='checkbox';cb.checked=!!settings[key];cb.onchange=()=>{settings[key]=cb.checked;engine.configure();renderRoutes();};l.append(cb,document.createTextNode(label));row.append(l);}
  const label=document.createElement('label');label.textContent='Gain ';const gain=document.createElement('input');gain.type='number';gain.min=-2;gain.max=2;gain.step=.01;gain.value=settings.gain??1;gain.setAttribute('aria-label','Cable gain to '+fullName(dest));gain.onchange=()=>{if(gain.value!=='')settings.gain=Math.max(-2,Math.min(2,+gain.value));gain.value=settings.gain;engine.configure();};label.append(gain);row.append(label);const remove=document.createElement('button');remove.textContent='Unplug';remove.onclick=()=>doPatch(dest,null);row.append(remove);card.append(row);
@@ -109,7 +116,7 @@ $('#center-joy').onclick=()=>{engine.set('joyX',0);engine.set('joyY',0);syncJoy(
 async function power(){await engine.start();}
 $('#power').onclick=safe(async()=>{if(engine.ctx?.state==='running'){engine.panic();tape.stop();await tape.stopRecord();await engine.ctx.suspend();sync();}else await power();});
 $('#panic').onclick=()=>{engine.panic();tape.stop();sync();status('Notes, sequence and feedback cleared.');};
-engine.addEventListener('ready',()=>{const update=()=>{const on=engine.ctx.state==='running';$('#power').textContent=on?'Suspend audio':'Start audio';$('#power-lamp').classList.toggle('lit',on);$('#power').setAttribute('aria-pressed',String(on));$('#audio-state').textContent=on?'AUDIO RUNNING':'AUDIO SUSPENDED';$('#sample-rate').textContent=(engine.ctx.sampleRate/1000)+' kHz';};engine.ctx.onstatechange=update;update();});engine.addEventListener('error',e=>status(e.detail,true));engine.addEventListener('meter',e=>meter=e.detail);engine.addEventListener('control',sync);
+engine.addEventListener('ready',()=>{const update=()=>{const on=engine.ctx.state==='running';$('#power').textContent=on?'Suspend audio':'Start audio';$('#power-lamp').classList.toggle('lit',on);$('#power').setAttribute('aria-pressed',String(on));$('#audio-state').textContent=on?'AUDIO RUNNING':'AUDIO SUSPENDED';if($('#status').textContent.startsWith('Play a key to start audio.'))status('Audio ready. Press / to find controls.');$('#sample-rate').textContent=(engine.ctx.sampleRate/1000)+' kHz';};engine.ctx.onstatechange=update;update();});engine.addEventListener('error',e=>status(e.detail,true));engine.addEventListener('meter',e=>meter=e.detail);engine.addEventListener('control',sync);
 engine.addEventListener('transportstate',sequenceUI.sync);
 function syncMic(){const live=!!engine.micStream;$('#mic').textContent=micBusy?'Cancel mic':live?'Disable mic':'Enable mic';$('#mic').disabled=false;$('#mic').classList.toggle('active',live);$('#mic').setAttribute('aria-pressed',String(live));$('#mic-note').textContent=live?'MIC OUT live · use headphones':'Microphone off';}
 async function devices(){const select=$('#mic-device'),value=select.value;select.replaceChildren(new Option('Default input',''));for(const d of await navigator.mediaDevices.enumerateDevices())if(d.kind==='audioinput'&&d.deviceId!=='default')select.add(new Option(d.label||'Microphone',d.deviceId));select.value=value;}
@@ -122,7 +129,7 @@ setupSessions({app:'tonto-studio',engine,tape,status,getPatch:()=>engine.state,v
 const drawMixer=setupMixer(engine,status);
 const drawLiveSignal=setupLiveSignal(engine,$('#live-signal'));let lastFrame=0;
 function animate(now){requestAnimationFrame(animate);if(now-lastFrame<33)return;lastFrame=now;drawLiveSignal();drawMixer(engine.ctx?.state==='running'?meter.cabinetPeaks:null);drawDesk();$('#mic-meter').value=engine.ctx?.state==='running'?meter.mic:0;sequenceUI.draw(meter);for(const el of $$('[data-band]'))el.value=engine.ctx?.state==='running'?Math.min(1,(meter.bands?.[+el.dataset.band]||0)*4):0;}requestAnimationFrame(animate);
-for(const id of ['help','about'])$('#'+id).onclick=()=>$('#guide').showModal();$('.close-dialog').onclick=()=>$('#guide').close();
+
 window.addEventListener('beforeunload',e=>{if(tape.takes.length||tape.recording){e.preventDefault();e.returnValue='';}});
 fillPresets();load(presets[0].patch,presets[0].note);status('Play a key to start audio. Press / to find rack controls and jacks.');
 if(['localhost','127.0.0.1'].includes(location.hostname))window.studio={engine,tape,patchBay,ports,controls};
@@ -147,6 +154,8 @@ setupCalibration({engine,tape,status});
 
 setupHardware({app:'tonto-studio',engine,power,safe,status});
 setupInterface();
+setupMatrixNavigation(matrix);
+setupTracing($('#rack'));
 setupFinder(patchBay);
 const drawDesk=setupDesk({engine,tape,performanceUI});
 

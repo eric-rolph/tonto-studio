@@ -16,6 +16,7 @@ export function setupMixer(engine, status) {
     const name = labels[id];
     strip.innerHTML = `<a href="#cab-${id}" title="Go to ${name}">${name}</a>
       <div class="fader-slot">
+        <div class="fader-scale" aria-hidden="true"><span>0</span><span>−6</span><span>−12</span><span>∞</span></div>
         <input aria-label="${name} level" aria-orientation="vertical" type="range" min="0" max="1" step=".001" data-mix="${id}.level">
         <div class="peak" aria-hidden="true"><i></i></div>
       </div>
@@ -45,10 +46,15 @@ export function setupMixer(engine, status) {
       pan.value = pos;
       const side = pos ? Math.round(Math.abs(pos)*100)+'% '+(pos < 0 ? 'left' : 'right') : 'Center';
       pan.title = name+' pan · '+side;
+      strip.dataset.pan = side;
       pan.setAttribute('aria-valuetext', side);
     }
     return {strip,id,m,s,sync,peak:strip.querySelector('.peak i'),last:0};
   });
+  const meterSize=new ResizeObserver(entries=>{
+    for(const {target,contentRect} of entries) target.style.setProperty('--meter-height',contentRect.height+'px');
+  });
+  strips.forEach(({peak})=>meterSize.observe(peak.parentElement));
   function toggle(set, id) {
     if (set.has(id)) set.delete(id);
     else {
@@ -117,6 +123,10 @@ export function setupDesk({engine,tape,performanceUI}) {
   select.addEventListener('keydown', () => {pointerSelection=false;});
   select.addEventListener('change', () => {if (pointerSelection) select.blur(); pointerSelection=false;});
   const play = $('#desk-play'), stop = $('#desk-stop'), record = $('#desk-record');
+  const keys = $('#dock-keys'), monitorKeys = $('#monitor-keys');
+  monitorKeys.onclick = () => keys.click();
+  keys.addEventListener('click', () => monitorKeys.setAttribute('aria-pressed',keys.getAttribute('aria-pressed')));
+  $('#monitor-stop').onclick = () => stop.click();
   const position = $('#desk-position'), tempo = $('#desk-tempo');
   play.onclick = () => $('#transport-play').click();
   stop.onclick = () => {

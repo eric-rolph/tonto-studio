@@ -1,0 +1,218 @@
+/* Shared controls for musical editing, transport and device setup. */
+:is(#studio-transport,#instrument-parts,#hardware-panel,#calibration-panel,#output-routing,#performance-memory,#clip-editor) {
+  --line:#424b54;
+  --well:#151b20;
+  --coral:#ff958b;
+  padding:clamp(14px,1.6vw,24px);
+  margin:16px 0;
+  background:#222930;
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:6px;
+  min-width:0;
+  font:14px/1.45 var(--body);
+  & [hidden] { display:none }
+  & h2 { font:600 27px/1.15 var(--display); margin:0 }
+  & h3 { font:600 21px/1.15 var(--display); color:var(--ink); letter-spacing:.3px }
+  & p { font:13px/1.55 var(--body); margin:12px 0; color:var(--muted); overflow-wrap:anywhere }
+  & p:last-child { margin-bottom:0 }
+  & summary { font:600 15px/1.4 var(--body); cursor:pointer; padding-block:6px; color:var(--ink) }
+  & summary::marker { color:#b7c4cc; font-size:12px }
+  & summary:focus-visible { outline:2px solid var(--focus); outline-offset:3px }
+  & > summary { font:600 23px/1.25 var(--display); padding:0 }
+  & > summary::marker { font-size:16px; color:var(--teal) }
+  & label { font:500 13px/1.4 var(--body); color:#d8dfe3; min-width:0; max-width:100% }
+  & :is(.edit-head,.inline,.performance-transport,.editor-toolbar,.performance-options) > label {
+    display:inline-flex; align-items:center; gap:8px; flex-wrap:nowrap;
+  }
+  & :is(.edit-head,.editor-toolbar,.performance-heading,.performance-transport,.performance-options,.inline) {
+    display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px; margin:12px 0;
+  }
+  & :is(.edit-head,.performance-heading) { justify-content:space-between; margin:0 0 16px }
+  & .edit-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:stretch }
+  & .edit-secondary { padding-top:16px; border-top:1px solid var(--line); margin-top:18px }
+  & :is(button,input,select,summary,textarea,canvas) { scroll-margin:calc(var(--rack-nav-height,54px) + 20px) 0 70px }
+  & button { min-height:36px; font:500 13px/1.25 var(--body); padding:8px 13px; border-radius:4px }
+  & :is(button,select,input):disabled { cursor:default; opacity:.55 }
+  & :is(button,select,input,textarea):focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+  & :is(select,input:not([type=checkbox]),textarea) {
+    font:13px/1.4 var(--body); min-width:0; max-width:100%; min-height:36px; color:var(--ink);
+    padding:7px 9px; background:var(--well); border:1px solid #505d67; border-radius:4px;
+  }
+  & input[type=number] { font:13px var(--mono); width:78px; color:#f4cf9b }
+  & input[type=checkbox] { width:16px; height:16px; accent-color:var(--teal); cursor:pointer; margin:0 }
+  & label:has(input[type=checkbox]) { min-height:34px; gap:8px }
+  & select { max-width:min(340px,100%) }
+  & :is(table,td,th) { font-size:13px; border-color:var(--line) }
+  & th { color:var(--muted); font:500 13px var(--body); white-space:nowrap }
+  & .table-scroll { overflow:auto; max-height:370px }
+  & thead { position:sticky; top:0; background:#222930; z-index:1 }
+  & .inline:last-child,& .editor-toolbar:last-child { margin-bottom:0 }
+}
+
+/* The beat lamps and numeric counter share the transport position. */
+#performance-memory { --body:inherit; --display:inherit }
+.transport-clock,.performance-heading #performance-position {
+  display:flex; gap:14px; align-items:center; background:#12191e; border:1px solid var(--line);
+  border-radius:4px; color:var(--accent); padding:8px 12px; max-width:100%;
+}
+#performance-position,#transport-position { font:500 13px/1.4 var(--mono); color:var(--accent) }
+#transport-pulse { display:flex; gap:4px }
+#transport-pulse i { width:12px; height:8px; border-radius:1px; background:#3a4750 }
+#transport-pulse .on { background:var(--teal); box-shadow:0 0 6px #8adcca55 }
+#transport-pulse .on:first-child { background:var(--accent) }
+:is(#performance-play,#performance-record,#performance-stop,#transport-play,#transport-stop)::before {
+  display:inline-block; content:''; width:9px; height:9px; margin-right:8px; background:currentColor;
+}
+:is(#performance-play,#transport-play)::before {
+  clip-path:polygon(0 0,100% 50%,0 100%); color:var(--teal); height:11px; vertical-align:-1px;
+}
+#performance-record::before { color:var(--coral); border-radius:50% }
+#performance-memory #performance-record[aria-pressed=true] { background:#703a3e; border-color:var(--coral); color:white; opacity:1 }
+#studio-transport #transport-play[aria-pressed=true],#performance-memory #performance-play[aria-pressed=true],#clip-editor #roll-draw[aria-pressed=true] {
+  background:#254840; border-color:#75c3af; color:#d6fff3; opacity:1;
+}
+#performance-memory[data-mode=record] #performance-position { color:var(--coral) }
+#performance-memory[data-mode=record] #performance-playhead { background:var(--coral) }
+#performance-memory .loop-result { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:6px 16px; margin:12px 0 }
+#performance-memory #performance-summary { margin:0; font:12px/1.5 var(--mono); color:#ccdae1 }
+.loop-result a { color:var(--teal); font-weight:500; text-decoration:underline; text-underline-offset:3px }
+#performance-memory :is(.performance-editor,#midi-learn-panel) { border-color:var(--line); margin-top:12px; padding-top:10px }
+#performance-memory .performance-preview { border-color:#46545d }
+#performance-memory .mapping-row { font:13px/1.45 var(--body); border-color:var(--line) }
+#performance-memory :is(#learn-target,#performance-count,#performance-bars) { min-width:0 }
+#performance-memory .note-table-scroll:has(#performance-notes:empty) { display:none }
+
+/* Cabinet focus and independent clips. */
+#part-overview { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px }
+#part-overview button { text-align:left; background:#1b2228; border-color:#3d4852; padding:10px 14px; min-width:0 }
+#part-overview button:hover { border-color:#91a3b0 }
+#part-overview strong { display:block; font:600 18px/1.15 var(--display); letter-spacing:.3px; margin-bottom:4px }
+#part-overview span { display:block; font:12px/1.5 var(--mono); color:var(--muted) }
+#part-overview .part-live span { color:var(--teal) }
+#part-overview button[aria-pressed=true] { background:#38342d; border-color:#d39f60; box-shadow:inset 0 -2px 0 var(--accent) }
+#part-overview button[aria-pressed=true] strong { color:#ffcd92 }
+#part-chain { margin:12px 0; gap:8px }
+#part-chain li { border-color:var(--line); padding:6px 8px; font:13px var(--body); max-width:100%; overflow-wrap:anywhere; background:var(--well) }
+#part-chain li::marker { color:var(--accent); font:12px var(--mono) }
+#part-chain li button { min-width:34px; padding:5px 8px }
+#part-chain li button:last-child { font-size:12px }
+#part-name { width:210px }
+#part-clip { width:165px }
+:is(#clip-delete,#roll-delete,#calibration-reset,#performance-clear,#calibration-clear-measurements):enabled { color:#ffb7b0 }
+
+/* Ruler, note rows and automation share the same horizontal beat scale. */
+#clip-editor { --axis:46px; --roll-height:336px }
+#clip-editor canvas { display:block; width:100%; margin:0; border:0; touch-action:none; cursor:crosshair }
+#clip-editor #note-editor { height:var(--roll-height) }
+#clip-editor #curve-editor { height:150px }
+#clip-editor #roll-selection { color:var(--teal); font:12px/1.5 var(--mono); margin-block:12px }
+#clip-source,#curve-readout,#calibration-progress { font:12px/1.45 var(--mono); color:var(--teal); overflow-wrap:anywhere; min-width:0 }
+.roll-frame,.curve-frame { display:grid; grid-template-columns:var(--axis) minmax(0,1fr); border:1px solid #495861; border-radius:4px; background:#161d22 }
+#roll-ruler,.roll-unit { background:#192128; border-bottom:1px solid #53616b; font:11px/1 var(--mono); color:var(--muted) }
+.roll-unit { display:grid; place-items:center }
+#roll-ruler { display:flex; min-width:0 }
+#roll-ruler span { flex:1 1 0; min-width:0; border-left:1px solid #37454d; padding:8px 0; text-indent:4px }
+#roll-ruler .bar { color:var(--teal); border-color:#687981 }
+#roll-pitches { display:grid; grid-template-rows:repeat(24,1fr); height:var(--roll-height); background:#b9c3c8; user-select:none }
+#roll-pitches span {
+  min-height:0; padding-inline:5px; text-align:right; font:500 10px/1 var(--mono);
+  display:flex; align-items:center; justify-content:end; color:#34424a; border-bottom:1px solid #8c9ba2;
+}
+#roll-pitches .sharp { width:72%; background:#192127; border-radius:0 2px 2px 0; border:0 }
+#roll-pitches .octave { background:#e1e8ea; color:#1d282f }
+#roll-pitches .active { background:var(--accent); color:#14191c }
+.roll-track { position:relative }
+#roll-playhead { position:absolute; top:0; bottom:0; width:2px; background:var(--teal); pointer-events:none }
+#curve-axis { display:flex; flex-direction:column; justify-content:space-between; padding:4px; font:11px/1.3 var(--mono); color:#afc1cb; text-align:right }
+#curve-control { width:260px }
+#clip-editor #curve-values { margin:10px 0 0 }
+#curve-values:not(:has(#curve-points tr))[open] .table-scroll { display:none }
+#curve-values:not(:has(#curve-points tr))[open]::after {
+  content:'Use Add point to enter a value on this lane.'; display:block; color:var(--muted); font-size:13px;
+}
+
+/* Device checks and calibration use the same control sizes as the editor. */
+#hardware-panel .device-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; margin-top:18px }
+.device-sides section { min-width:0 }
+.device-sides section + section { padding-left:24px; border-left:1px solid var(--line) }
+#hardware-panel .hardware-readings {
+  display:flex; flex-wrap:wrap; padding:12px; gap:8px 16px;
+  border-radius:4px; background:var(--well); font:12px/1.5 var(--mono); color:var(--teal);
+}
+#hardware-panel .hardware-readings label { display:flex; flex-wrap:wrap; width:100%; align-items:center; gap:10px }
+#hardware-mic-meter { flex:1; min-width:85px; height:14px }
+#hardware-mic-level { font:12px var(--mono); color:var(--teal) }
+#hardware-midi-log { list-style:none; color:var(--ink); padding:0; line-height:1.8; font:12px/1.8 var(--mono); max-height:156px }
+#hardware-midi-log .filtered { color:#f3ba8a }
+#hardware-midi-log:empty { display:none }
+#hardware-panel .edit-secondary p { margin:0 }
+#output-readouts { display:flex; flex-wrap:wrap; gap:14px 34px; padding:14px 16px; margin:14px 0; border-radius:4px; background:var(--well); color:var(--muted); font:13px var(--body) }
+#output-readouts strong { display:block; margin-top:4px; font:500 15px var(--mono); color:var(--teal) }
+#device-report { background:var(--well); padding:14px; border-radius:4px; font:12px/1.65 var(--mono); overflow:auto; max-height:280px }
+#calibration-panel #calibration-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,142px),1fr)); margin:16px 0 }
+#calibration-panel #calibration-controls label { display:grid; gap:6px }
+#calibration-panel #calibration-controls input { width:100% }
+#calibration-settings::placeholder { color:#98aab5 }
+#calibration-settings { width:100%; resize:vertical }
+#calibration-evidence { font:12px/1.65 var(--mono) }
+#calibration-evidence li { margin-block:6px; overflow-wrap:anywhere }
+#calibration-panel #calibration-fit-result { color:#c4eadd }
+
+@media (max-width:980px) {
+  #hardware-panel .device-sides { grid-template-columns:minmax(0,1fr); gap:16px }
+  .device-sides section + section { padding:16px 0 0; border:0; border-top:1px solid var(--line) }
+  #part-overview { grid-template-columns:repeat(3,minmax(0,1fr)) }
+}
+@media (max-width:680px) {
+  :is(#studio-transport,#instrument-parts,#hardware-panel,#calibration-panel,#output-routing,#performance-memory,#clip-editor) {
+    padding:14px 12px;
+    & h2 { font-size:24px }
+    & :is(.edit-head,.editor-toolbar,.performance-heading,.performance-transport,.performance-options,.inline) { gap:8px }
+    & :is(.editor-toolbar,.inline) label { flex-wrap:wrap; gap:6px }
+    & :is(button,summary,select,input:not([type=checkbox])) { min-height:40px }
+    & button { padding-inline:10px }
+    & label:has(input[type=checkbox]) { min-height:39px }
+    & .edit-actions { width:100%; flex-wrap:nowrap }
+    & .edit-actions button { flex:1; padding-inline:6px }
+    & input[type=number] { width:72px }
+  }
+  #studio-transport .edit-actions button { font-size:12px }
+  #studio-transport .edit-actions #transport-continue { flex:.76 }
+  #studio-transport .editor-toolbar:has(#transport-tempo) > label:has(#transport-tempo) { flex-basis:100% }
+  #studio-transport .edit-secondary { display:grid; grid-template-columns:1fr 1fr }
+  #studio-transport .edit-secondary label { min-width:0; display:grid; gap:5px }
+  #studio-transport .edit-secondary #clock-enable { grid-column:1/-1; justify-self:start }
+  #hardware-panel .device-sides select,#instrument-parts #part-settings select { max-width:100% }
+  #hardware-panel .device-sides .editor-toolbar label { flex-basis:100%; display:grid; grid-template-columns:88px minmax(0,1fr) }
+  #hardware-panel .device-sides .editor-toolbar label select { width:100% }
+  #hardware-panel .hardware-readings label { font-size:12px }
+  #clip-editor { --axis:38px; --roll-height:360px }
+  #roll-ruler span { font-size:10px; text-indent:2px }
+  #curve-axis { font-size:10px }
+  #part-overview button { padding:9px 8px }
+  #part-overview span { font-size:11px }
+  #part-overview strong { font-size:17px }
+  #performance-memory .performance-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #performance-memory .performance-options label { font-size:12px; gap:6px }
+  #performance-memory .performance-options label:has(#performance-count) { grid-column:1/-1 }
+  #performance-memory .performance-options label:has(#performance-overdub) { grid-row:4; grid-column:1/-1 }
+  #performance-memory .performance-transport label { flex-wrap:wrap }
+  #performance-memory .mapping-row { flex-wrap:wrap }
+  #performance-memory #learn-target { max-width:100%; width:100% }
+  #performance-memory #performance-position { min-width:0; font-size:11px }
+  #calibration-panel #calibration-controls { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end }
+  #calibration-panel #calibration-controls label { font-size:12px }
+}
+@media (max-width:405px) {
+  #part-overview { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #instrument-parts #part-settings .editor-toolbar label:has(select,input:not([type=checkbox])) { flex-basis:100%; justify-content:space-between }
+  #part-name,#part-clip { max-width:68% }
+  #transport-position { font-size:12px }
+  #performance-memory .performance-options label { font-size:12px }
+  #performance-memory .performance-transport .edit-actions button { padding-inline:3px; font-size:12px }
+}
+
+@media(max-width:360px) {
+  #studio-transport .edit-actions button::before { display:none }
+}

@@ -25,31 +25,40 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
  const root=document.createElement('section');
  root.className='studio-panel';root.id='clip-editor';
  root.innerHTML=`
-  <h2>Clip editor</h2>
+  <div class="edit-head"><h2>Clip editor</h2><span class="edit-source" id="clip-source"></span></div>
   <div class="inline">
    <label>View <select id="roll-span"><option value="4">1 bar</option><option value="8" selected>2 bars</option><option value="16">4 bars</option><option value="0">Whole clip</option></select></label>
    <label>Start beat <input id="roll-start" type="number" min="0" step="1" value="0"></label>
    <label>Grid <select id="roll-grid"></select></label>
+   <button id="roll-draw" aria-pressed="false" title="Tap the grid to add notes or automation points">Draw</button>
    <button id="roll-down">Octave −</button><button id="roll-up">Octave +</button>
   </div>
-  <p>Double-click to add a note. Drag to move it or drag the right edge to resize. Use [ and ] to select notes, arrows to move, and Shift + left or right to resize.</p>
-  <canvas id="note-editor" class="piano-roll" tabindex="0" aria-label="Piano roll. Select notes with brackets. Arrow keys move. Shift and horizontal arrows resize. Delete removes a note."></canvas>
+  <p id="roll-tip">Double-click to add a note. Drag to move it or drag its right edge to resize. Turn on Draw to add notes with one tap.</p>
+  <div class="roll-frame">
+   <span class="roll-unit">Bar</span><div id="roll-ruler" aria-label="Bars and beats"></div>
+   <div id="roll-pitches" aria-hidden="true"></div>
+   <div class="roll-track"><i id="roll-playhead" hidden></i>
+  <canvas id="note-editor" class="piano-roll" tabindex="0" aria-label="Piano roll. Select notes with brackets. Arrow keys move. Shift and horizontal arrows resize. Delete removes a note."></canvas></div></div>
   <p id="roll-selection" role="status"></p>
   <div class="inline">
    <button id="roll-prev">Previous note</button><button id="roll-next">Next note</button>
+   <label>Pitch <input type="number" id="roll-pitch" min="0" max="127" step="1"></label>
+   <label>Length <input type="number" id="roll-length" min=".0078125" step="any"></label>
    <label>Velocity <input type="number" id="roll-velocity" min="1" max="127" step="1"></label>
    <button id="roll-duplicate">Duplicate note</button><button id="roll-delete">Delete note</button>
   </div>
-  <p>Double-click to add an automation point. Drag a point to edit it or right-click to remove it.</p>
+  <div class="edit-head edit-secondary"><h3>Automation</h3><output id="curve-readout" aria-live="off"></output></div>
   <div class="inline">
-   <label>Automation <select id="curve-control"></select></label>
+   <label>Control <select id="curve-control"></select></label>
    <button id="curve-add">Add lane</button>
    <button id="curve-insert">Add point</button>
    <label>Curve <select id="curve-shape"><option value="step">Steps</option><option value="linear">Linear</option><option value="smooth">Smooth</option></select></label>
   </div>
-  <canvas id="curve-editor" class="automation-curve" aria-label="Automation curve. Edit precise values in Automation point values."></canvas>
+  <p>Double-click to add a point. Drag to adjust time and value or right-click to remove.</p>
+  <div class="curve-frame"><div id="curve-axis" aria-hidden="true"><span></span><span></span><span></span></div>
+  <canvas id="curve-editor" class="automation-curve" aria-label="Automation curve. Edit precise values in Automation point values."></canvas></div>
   <details id="curve-values"><summary>Automation point values</summary><div class="table-scroll"><table><thead><tr><th>Beat</th><th>Value</th><th>Curve to next</th><th></th></tr></thead><tbody id="curve-points"></tbody></table></div></details>
-  <div class="inline"><button id="midi-import-button">Import MIDI file</button><input id="midi-file" type="file" accept=".mid,.midi" hidden><button id="midi-export-button">Export MIDI file</button></div>`;
+  <div class="inline edit-secondary"><button id="midi-import-button">Import MIDI file</button><input id="midi-file" type="file" accept=".mid,.midi" hidden><button id="midi-export-button">Export MIDI file</button></div>`;
  document.querySelector('#performance-memory').after(root);
  const $=s=>root.querySelector(s),roll=$('#note-editor'),curve=$('#curve-editor');
  const gridSelector=document.querySelector('#performance-grid'),control=$('#curve-control');
@@ -60,7 +69,31 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
  const family=()=>Object.keys(engine.state.parts||{}).length>1?engine.activePart:null;
  const xAt=(beat,w)=>(beat-start())/span()*w;
  const shown=n=>drag?.item===n?drag.preview:n;
- let lower=48,selected=null,drag=null,lastClip,lastFamily;
+ let lower=48,selected=null,drag=null,lastClip,lastFamily,lastName,drawing=false,lastScale='';
+ const pitchRows=Array.from({length:rows},()=>{
+  const key=document.createElement('span');$('#roll-pitches').prepend(key);return key;
+ });
+ function drawScale(width){
+  const signature=[width,lower,start(),span()].join('/');
+  if(signature===lastScale)return;
+  lastScale=signature;
+  for(const [offset,key] of pitchRows.entries()){
+   const note=lower+offset;
+   key.className=[1,3,6,8,10].includes(note%12)?'sharp':note%12===0?'octave':'';
+   key.textContent=key.className==='sharp'?'':pitch(note);
+  }
+  const ruler=$('#roll-ruler');ruler.replaceChildren();
+  for(let i=0;i<span();i++){
+   const beat=start()+i,mark=document.createElement('span');
+   if(beat%4===0)mark.className='bar';
+   if(!i||beat%4===0||width/span()>=32)mark.textContent=(Math.floor(beat/4)+1)+'.'+(beat%4+1);
+   ruler.append(mark);
+  }
+ }
+ $('#roll-draw').onclick=()=>{
+  drawing=!drawing;$('#roll-draw').setAttribute('aria-pressed',String(drawing));
+  $('#roll-tip').textContent=drawing?'Tap an empty space to add a note or automation point. Drag existing notes and points to move them.':'Double-click to add a note. Drag to move it or drag its right edge to resize. Turn on Draw to add notes with one tap.';
+ };
  for(const option of gridSelector.options)$('#roll-grid').add(option.cloneNode(true));
  $('#roll-grid').value=gridSelector.value;
  for(const [id,cfg]of Object.entries(controls))if(automatable(id,controls))control.add(new Option(cfg.label+' · '+id,id));
@@ -93,13 +126,13 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
  }
  function drawNotes(){
   const view=canvas(roll),{c,w,h}=view,row=h/rows;
+  drawScale(w);
   for(let i=0;i<rows;i++){
    c.fillStyle=[1,3,6,8,10].includes((lower+i)%12)?'#1c2329':'#252e35';
    c.fillRect(0,h-(i+1)*row,w,row-1);
   }
   drawGrid(view);
-  c.fillStyle='#a4b5be';c.font='10px monospace';
-  for(let i=0;i<rows;i++)if((lower+i)%12===0)c.fillText(pitch(lower+i),4,h-i*row-2);
+  c.font='600 10px monospace';
   for(const original of clip().notes){
    const n=shown(original),x=xAt(n.at,w),y=h-(n.note-lower+1)*row;
    const width=Math.max(4,n.length/span()*w-1);
@@ -108,13 +141,18 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
    c.fillRect(x,y+1,width,row-2);
    if(width>12){c.fillStyle='#4e3826';c.fillRect(x+width-4,y+3,1,row-6);}
    c.globalAlpha=1;
+   if(width>40&&row>=12){c.fillStyle='#241b13';c.fillText(pitch(n.note),x+4,y+row/2+3);}
   }
   const n=shown(selected);
+  pitchRows.forEach((key,i)=>key.classList.toggle('active',lower+i===n?.note));
   $('#roll-selection').textContent=n?
    `${pitch(n.note)} · MIDI ${n.note} · Beat ${round(n.at)} · Length ${round(n.length)} · Note ${clip().notes.indexOf(selected)+1} of ${clip().notes.length}`:
-   clip().notes.length?'Select a note to edit its pitch, timing and velocity.':'Double-click the grid or use Add note in Notes & motion.';
+   clip().notes.length?'Select a note with [ or ]. Arrows move notes. Shift and horizontal arrows resize.':'No notes yet. Draw a phrase or import a MIDI file.';
+  $('#roll-pitch').value=n?n.note:'';
+  $('#roll-length').value=n?round(n.length):'';
+  $('#roll-length').max=n?beats()-n.at:beats();
   $('#roll-velocity').value=n?Math.round(n.velocity*127):'';
-  for(const id of ['roll-velocity','roll-duplicate','roll-delete'])$('#'+id).disabled=!n;
+  for(const id of ['roll-pitch','roll-length','roll-velocity','roll-duplicate','roll-delete'])$('#'+id).disabled=!n;
   for(const id of ['roll-prev','roll-next'])$('#'+id).disabled=!clip().notes.length;
   $('#roll-down').disabled=lower===0;$('#roll-up').disabled=lower===104;
  }
@@ -127,11 +165,19 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
  function drawCurve(){
   const view=canvas(curve),{c,w,h}=view;
   drawGrid(view);
-  const points=lane().map(shown);
+  const points=lane().map(shown),cfg=controls[control.value];
+  const axis=[cfg.max,cfg.log?Math.sqrt(cfg.max*cfg.min):(cfg.min+cfg.max)/2,cfg.min];
+  root.querySelectorAll('#curve-axis span').forEach((el,i)=>{
+   el.textContent=axis[i]>=1000?round(axis[i]/1000)+'k':String(Number(axis[i].toPrecision(3)));
+  });
+  const unit=['Hz','V','s','ct','st','×'].includes(cfg.unit)?cfg.unit:'';
+  $('#curve-readout').textContent=drag?.kind==='curve'?`Beat ${round(drag.preview.at)} · ${round(drag.preview.value)} ${unit}`:
+   `${points.length} ${points.length===1?'point':'points'} · ${cfg.min} – ${cfg.max} ${unit}`;
+  c.fillStyle='#37434a';c.fillRect(0,h/2,w,1);
   if(drag?.kind==='curve')points.sort((a,b)=>a.at-b.at);
   if(!points.length){
    c.fillStyle='#a4b5be';c.font='12px system-ui';
-   c.fillText('Add a point to begin automation.',14,h/2+4);
+   c.fillText('Add a point to begin automation.',9,h/2-10,w-16);
    return;
   }
   c.strokeStyle='#80d6c1';c.lineWidth=1.5;c.beginPath();
@@ -189,6 +235,9 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
 
  function render(){
   lastClip=clip();lastFamily=family();
+  const part=engine.state.parts?.[engine.activePart],active=part?.clips.find(c=>c.id===part.active);
+  lastName=active?.name;
+  $('#clip-source').textContent=active?`${engine.activePart.toUpperCase()} · ${active.name}`:'Shared keyboard';
   if(!lastClip.notes.includes(selected))selected=null;
   drag=null;
   for(const option of control.options)option.disabled=!automatable(option.value,controls,lastFamily);
@@ -201,7 +250,8 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
   drawNotes();drawCurve();renderPoints();
  }
  function drawIfChanged(){
-  if(clip()!==lastClip||family()!==lastFamily)render();
+  const part=engine.state.parts?.[engine.activePart];
+  if(clip()!==lastClip||family()!==lastFamily||part?.clips.find(c=>c.id===part.active)?.name!==lastName)render();
  }
  function reveal(){
   if(!selected)return;
@@ -231,6 +281,11 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
  }
  $('#roll-prev').onclick=()=>stepSelection(-1);$('#roll-next').onclick=()=>stepSelection(1);
  $('#roll-delete').onclick=removeNote;$('#roll-duplicate').onclick=duplicate;
+ for(const [id,key]of [['roll-pitch','note'],['roll-length','length']])$('#'+id).onchange=e=>{
+  if(!selected||!allowed()||!e.target.value)return drawNotes();
+  selected[key]=clamp(key==='note'?Math.round(+e.target.value):+e.target.value,+e.target.min,+e.target.max);
+  reveal();commit();
+ };
  $('#roll-velocity').onchange=e=>{
   if(!selected||!allowed()||!e.target.value)return drawNotes();
   selected.velocity=clamp(Math.round(+e.target.value),1,127)/127;commit();
@@ -246,16 +301,18 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
   const note=pitchAt(p);
   return clip().notes.findLast(n=>note===n.note&&p.x>=xAt(n.at,p.w)-2&&p.x<=xAt(n.at+n.length,p.w)+3);
  }
- roll.ondblclick=e=>{
+ function placeNote(e){
   if(!allowed())return;
   const p=point(roll,e);
   if(hit(p))return;
   const at=clamp(snap(start()+p.x/p.w*span()),0,beats()-grid());
   addNote({at,note:pitchAt(p),length:grid(),velocity:.8});
- };
+ }
+ roll.ondblclick=e=>{if(!drawing)placeNote(e);};
  roll.onpointerdown=e=>{
   if(e.button!==0||drag||!allowed())return;
-  const p=point(roll,e);selected=hit(p)||null;roll.focus();
+  const p=point(roll,e);selected=hit(p)||null;roll.focus({preventScroll:true});
+  if(!selected&&drawing)return placeNote(e);
   if(selected){
    const edge=xAt(selected.at+selected.length,p.w);
    const resize=e.shiftKey||edge-p.x<Math.min(8,selected.length/span()*p.w*.33);
@@ -311,10 +368,11 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
   points.push({at,value,curve:$('#curve-shape').value});
   lanes[control.value]=points;commit();
  }
- curve.ondblclick=e=>{if(allowed())insertPoint(lanePoint(e));};
+ curve.ondblclick=e=>{if(!drawing&&allowed())insertPoint(lanePoint(e));};
  curve.onpointerdown=e=>{
   if(e.button!==0||drag||!allowed())return;
   const item=nearest(e);
+  if(!item&&drawing)return insertPoint(lanePoint(e));
   if(item){
    drag={kind:'curve',pointer:e.pointerId,item,preview:{...item}};
    curve.setPointerCapture(e.pointerId);
@@ -391,6 +449,14 @@ export function setupPerformanceEditor({engine,performanceUI,status,controls}){
   try{download(new Blob([writeMidi(tracks,engine.params.tempo)],{type:'audio/midi'}),'studio-performance.mid');}
   catch(error){status(error.message,true);}
  };
+ const playhead=$('#roll-playhead');
+ engine.addEventListener('meter',e=>{
+  const position=e.detail.performance?.position;
+  const visible=(performanceUI.mode==='play'||performanceUI.mode==='record')&&position>=start()&&position<start()+span();
+  if(visible)playhead.style.left=xAt(position,100)+'%';
+  if(playhead.hidden===visible)playhead.hidden=!visible;
+ });
+ engine.addEventListener('panic',()=>{playhead.hidden=true;});
  engine.addEventListener('patchload',render);
  engine.addEventListener('patchchange',drawIfChanged);
  new ResizeObserver(()=>{drawNotes();drawCurve();}).observe(roll);
