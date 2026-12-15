@@ -1,5 +1,5 @@
 import {encodeWav} from './wav.js';
-export {encodeWav} from './wav.js';
+export {encodeWav};
 import {tapeDuration} from './tape-core.js';
 export function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
 
@@ -18,12 +18,31 @@ export class Tape extends EventTarget {
   finish(){if(!this.recording)return;this.recording=false;
     const frames=this.chunks.reduce((n,c)=>n+c[0].length,0);if(frames){const ctx=this.engine.ctx,wet=ctx.createBuffer(2,frames,ctx.sampleRate),dry=ctx.createBuffer(1,frames,ctx.sampleRate);let pos=0;
       for(const ch of this.chunks){wet.copyToChannel(ch[0],0,pos);wet.copyToChannel(ch[1],1,pos);dry.copyToChannel(ch[2],0,pos);pos+=ch[0].length;}
-      this.takes.push({id:this.recordId,name:`Take ${this.takes.length+1}`,wet,dry,wetGain:1,dryGain:0,offset:0,muted:false,rate:1,reverse:false});}
+      let index=1;
+      while(this.takes.some(t=>t.name===`Take ${index}`))index++;
+      this.takes.push({id:this.recordId,name:`Take ${index}`,wet,dry,wetGain:1,dryGain:0,offset:0,muted:false,rate:1,reverse:false});}
     this.chunks=[];this.resolveStop?.();this.resolveStop=null;this.stopping=null;this.changed();this.dispatchEvent(new Event('recordend'));
   }
-  async importFile(file){await this.init();if(this.takes.length+(this.recording?1:0)>=8)throw new Error('Maximum eight takes, including the current recording.');if(file.size>50*1024*1024)throw new Error('Choose an audio file smaller than 50 MB.');
-    const b=await this.engine.ctx.decodeAudioData(await file.arrayBuffer());if(b.numberOfChannels>2)throw new Error('Choose a mono or stereo audio file.');if(b.duration>180)throw new Error('Choose a recording of three minutes or less.');
-    if(this.takes.length+(this.recording?1:0)>=8)throw new Error('Maximum eight takes, including the current recording.');this.takes.push({id:crypto.randomUUID(),name:file.name,wet:b,dry:null,wetGain:1,dryGain:0,offset:0,muted:false,rate:1,reverse:false});this.changed();
+  async importFile(file){
+    await this.engine.recoveryReady;
+    const checkCapacity=()=>{
+      if(this.takes.length+(this.recording?1:0)>=8)throw new Error('Maximum eight takes, including the current recording.');
+    };
+    checkCapacity();
+    if(file.size>50*1024*1024)throw new Error('Choose an audio file smaller than 50 MB.');
+    const target=this.takes;
+    const decoder=this.engine.ctx||new OfflineAudioContext(2,1,48000);
+    const b=await decoder.decodeAudioData(await file.arrayBuffer());
+    if(this.takes!==target)throw new Error('The deck changed during import. Choose the audio file again.');
+    if(b.numberOfChannels>2)throw new Error('Choose a mono or stereo audio file.');
+    if(b.duration>180)throw new Error('Choose a recording of three minutes or less.');
+    checkCapacity();
+    for(let c=0;c<b.numberOfChannels;c++){
+      const samples=b.getChannelData(c);
+      for(let i=0;i<samples.length;i++)if(!Number.isFinite(samples[i]))throw new Error('The file contains invalid audio samples.');
+    }
+    this.takes.push({id:crypto.randomUUID(),name:(file.name||'Audio').slice(0,120),wet:b,dry:null,wetGain:1,dryGain:0,offset:0,muted:false,rate:1,reverse:false});
+    this.changed();
   }
   audio(b){return b?{rate:b.sampleRate,channels:Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i))}:null;}
   packed(){return this.takes.map(t=>({...t,wet:this.audio(t.wet),dry:this.audio(t.dry)}));}
@@ -38,6 +57,36 @@ export class Tape extends EventTarget {
 
   checkEnded(){if(this.playing&&!this.takes.some(t=>!t.muted))this.stop();}
   stop(){this.playRequest++;const run=++this.playGeneration;this.player?.port.postMessage({type:'stop',run});this.playing=false;this.changed();}
-  async export(){await this.init();const duration=this.duration();if(!duration)throw new Error('Record a take before exporting.');if(duration>720)throw new Error('The mix exceeds 12 minutes. Increase speed or trim the takes.');return new Promise((resolve,reject)=>{const worker=new Worker('/tape-render-worker.js',{type:'module'});worker.onmessage=({data})=>{worker.terminate();data.error?reject(new Error(data.error)):resolve(data.blob);};worker.onerror=e=>{worker.terminate();reject(new Error(e.message||'WAV rendering failed.'));};worker.postMessage({takes:this.packed(),settings:this.settings(),rate:this.engine.ctx.sampleRate,bits:this.exportFormat,dither:this.dither});});}
-  stem(take,type){const b=type==='dry'?take.dry:take.wet;if(!b)throw new Error('This imported take has no separate microphone stem.');return encodeWav(Array.from({length:b.numberOfChannels},(_,i)=>b.getChannelData(i)),b.sampleRate,this.exportFormat,{dither:this.dither});}
+  async render(take,type){
+    await this.engine.recoveryReady;
+    const job={bits:this.exportFormat,dither:this.dither};
+    if(take){
+      const source=this.audio(type==='dry'?take.dry:take.wet);
+      if(!source)throw new Error('This imported take has no separate microphone stem.');
+      job.rate=source.rate;
+      job.stem=source.channels;
+    }else{
+      if(this.recording)throw new Error('Stop recording to include this take in the mix.');
+      job.takes=this.packed();
+      job.settings=this.settings();
+      const duration=tapeDuration(job.takes,job.settings);
+      if(!duration)throw new Error('Record, import or unmute a take before exporting.');
+      if(duration>720)throw new Error('The mix exceeds 12 minutes. Increase speed or trim the takes.');
+      job.rate=this.engine.ctx?.sampleRate||48000;
+    }
+    const worker=new Worker('/tape-render-worker.js',{type:'module'});
+    try{
+      return await new Promise((resolve,reject)=>{
+        worker.onmessage=({data})=>data.error?reject(new Error(data.error)):resolve(data);
+        worker.onerror=worker.onmessageerror=e=>reject(new Error(e.message||'WAV rendering failed.'));
+        worker.postMessage(job);
+      });
+    }finally{worker.terminate();}
+  }
+  async export(){return (await this.render()).blob;}
+  stem(take,type){
+    const source=this.audio(type==='dry'?take.dry:take.wet);
+    if(!source)throw new Error('This imported take has no separate microphone stem.');
+    return encodeWav(source.channels,source.rate,this.exportFormat,{dither:this.dither});
+  }
 }

@@ -1,4 +1,5 @@
 import {download} from './tape.js';
+import {trimBounds} from './tape-core.js';
 const magic='SYNTHSES',encoder=new TextEncoder(),decoder=new TextDecoder();
 const settingLimits={speed:[.25,4],saturation:[0,1],wow:[0,.025],flutter:[0,.012]};
 const bounded=(value,min,max,fallback)=>Number.isFinite(value)?Math.max(min,Math.min(max,value)):fallback;
@@ -28,6 +29,11 @@ export async function unpackSession(file,app){
  if(offset!==file.size)throw new Error('Unexpected data at the end of the session.');offset=12+length;
  const read=async b=>{if(!b)return null;const channels=[];for(let c=0;c<b.channels;c++){const bytes=await file.slice(offset,offset+b.frames*4).arrayBuffer(),view=new DataView(bytes),data=new Float32Array(b.frames);for(let i=0;i<data.length;i++){data[i]=view.getFloat32(i*4,true);if(!Number.isFinite(data[i]))throw new Error('The session contains invalid audio samples.');}channels.push(data);offset+=b.frames*4;}return {rate:b.rate,channels};};
  const takes=[];for(const t of metadata.takes)takes.push({id:crypto.randomUUID(),name:String(t.name||'Take').slice(0,120),wet:await read(t.wet),dry:await read(t.dry),wetGain:bounded(t.wetGain,0,1.5,1),dryGain:bounded(t.dryGain,0,1.5,0),rate:bounded(t.rate,.25,4,1),offset:bounded(t.offset,0,60,0),muted:t.muted===true,reverse:t.reverse===true,trimStart:bounded(t.trimStart,0,180,0),trimEnd:bounded(t.trimEnd,0,180,t.wet.frames/t.wet.rate),fadeIn:bounded(t.fadeIn,0,30,0),fadeOut:bounded(t.fadeOut,0,30,0)});
+ for(const t of takes){
+   const {start,end}=trimBounds(t);
+   t.trimStart=start;
+   t.trimEnd=end;
+ }
  const settings={reverse:metadata.settings?.reverse===true,loop:metadata.settings?.loop===true,exportFormat:[16,24,32].includes(metadata.settings?.exportFormat)?metadata.settings.exportFormat:24,dither:metadata.settings?.dither!==false,loopBars:[0,1,2,4,8,16].includes(metadata.settings?.loopBars)?metadata.settings.loopBars:0};for(const [key,[min,max]]of Object.entries(settingLimits))settings[key]=bounded(metadata.settings?.[key],min,max,key==='speed'?1:0);
  return {patch:metadata.patch,settings,takes};
 }
@@ -38,7 +44,13 @@ export function setupSessions({app,engine,tape,getPatch,validatePatch,loadPatch,
  input.onchange=()=>run(async()=>{
   const file=input.files[0];if(!file)return;await engine.recoveryReady;const session=await unpackSession(file,app),patch=validatePatch(session.patch);
   if((tape.takes.length||tape.recording)&&!confirm('Replace the current patch and recordings? Save the current session first if you want to keep it.'))return;
-  await tape.init();const convert=b=>{if(!b)return null;const audio=engine.ctx.createBuffer(b.channels.length,b.channels[0].length,b.rate);b.channels.forEach((channel,i)=>audio.copyToChannel(channel,i));return audio;};
+  // A file restore must be silent, even when the previous patch can self-play.
+  const convert=b=>{
+    if(!b)return null;
+    const audio=new AudioBuffer({numberOfChannels:b.channels.length,length:b.channels[0].length,sampleRate:b.rate});
+    b.channels.forEach((channel,i)=>audio.copyToChannel(channel,i));
+    return audio;
+  };
   const takes=session.takes.map(t=>({...t,wet:convert(t.wet),dry:convert(t.dry)}));await tape.stopRecord();tape.stop();loadPatch(patch);tape.takes=takes;Object.assign(tape,session.settings);tape.changed();tape.dispatchEvent(new Event('restore'));
   for(const key of ['saturation','wow','flutter','loop','reverse']){const el=document.getElementById(key);if(el.type==='checkbox')el.checked=tape[key];else el.value=tape[key];}
   const speed=document.getElementById('tape-speed');speed.value=Math.log2(tape.speed);speed.dispatchEvent(new Event('input',{bubbles:true}));status('Session restored. Recordings and patch are ready.');

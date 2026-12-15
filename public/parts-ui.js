@@ -1,10 +1,11 @@
 import {partDefaults} from './parts.js';
 import {validatePerformance} from './performance-model.js';
+import {midiClipBars} from './midi-file.js';
 export function setupParts({engine,performanceUI,status,controls,ids=['moog','buchla','arp','ems','euro']}){
  const root=document.createElement('section');root.className='studio-editor';root.id='instrument-parts';root.innerHTML=`<h2>Instrument parts</h2><p>Assign a MIDI channel to each cabinet. Each part has up to 16 clips and a 32-slot chain. Explicit patch cables keep control of patched pitch and gate inputs.</p><div class="editor-toolbar"><label>Edit / play <select id="part-focus"><option value="">Shared keyboard</option>${ids.map(id=>`<option value="${id}">${id==='arp'?'ARP 2600':id.toUpperCase()}</option>`).join('')}</select></label><label><input id="part-enabled" type="checkbox"> Independent part</label><label>MIDI channel <input id="part-channel" type="number" min="1" max="16"></label><label><input id="part-mute" type="checkbox"> Mute</label><label><input id="part-solo" type="checkbox"> Solo</label></div><div class="editor-toolbar"><label>Clip <select id="part-clip"></select></label><label>Name <input id="part-name" maxlength="80"></label><button id="clip-new">New clip</button><button id="clip-copy">Duplicate</button><button id="clip-delete">Delete clip</button><label>Playback <select id="part-mode"><option value="clip">Selected clip</option><option value="chain">Pattern chain</option></select></label><button id="chain-add">Append clip to chain</button></div><ol id="part-chain"></ol><p id="part-summary" role="status"></p>`;
  document.querySelector('#performance-memory').before(root);const $=s=>root.querySelector(s);let current='',lastState=engine.state,loading=false;
  const part=()=>engine.state.parts[current],selected=()=>part()?.clips.find(c=>c.id===part().active);
- function busy(){if(engine.performanceTempo!=null||engine.transport?.running){status('Stop playback or recording before changing the part or clip.',true);render();return true;}return false;}
+ function busy(){if(performanceUI.mode||engine.transport?.running||engine.transport?.starting){status('Stop playback or recording before changing the part or clip.',true);render();return true;}return false;}
  const originalConfigure=engine.configure.bind(engine);engine.configure=()=>{if(!loading&&lastState===engine.state){if(current&&selected())selected().performance=structuredClone(engine.state.performance);else if(!current)engine.state.sharedPerformance=structuredClone(engine.state.performance);}lastState=engine.state;originalConfigure();};
  function focus(id){current=id;engine.activePart=id||null;engine.state.partFocus=id;if(id&&selected())engine.state.performance=structuredClone(selected().performance);else engine.state.performance=structuredClone(engine.state.sharedPerformance||engine.state.performance);performanceUI.render();engine.dispatchEvent(new Event('patchchange'));render();}
  function change(run){if(busy())return;engine.history?.flush();run();loading=true;engine.configure();loading=false;engine.history?.flush();render();}
@@ -18,7 +19,64 @@ export function setupParts({engine,performanceUI,status,controls,ids=['moog','bu
  $('#clip-new').onclick=()=>add(false);$('#clip-copy').onclick=()=>add(true);$('#clip-delete').onclick=()=>change(()=>{const p=part();if(p.clips.length===1)return status('Keep at least one clip in each part.',true);p.clips=p.clips.filter(c=>c.id!==p.active);p.chain=p.chain.filter(id=>id!==p.active);p.active=p.clips[0].id;if(!p.chain.length)p.chain=[p.active];engine.state.performance=structuredClone(selected().performance);performanceUI.render();});
  $('#chain-add').onclick=()=>change(()=>{if(part().chain.length>=32)return status('The chain holds up to 32 slots.',true);part().chain.push(part().active);});
  engine.routeMidiOn=(note,velocity,id,channel)=>{const targets=ids.filter(k=>engine.state.parts[k].enabled&&engine.state.parts[k].channel===channel+1);if(targets.length)for(const k of targets)engine.on(note,velocity,id+'|'+k,k);else engine.on(note,velocity,id,false);};engine.routeMidiOff=id=>{engine.off(id);for(const k of ids)engine.off(id+'|'+k);};
- engine.importMidi=parsed=>{if(busy())return;const next=structuredClone(engine.state.parts);for(const [index,track]of parsed.tracks.entries()){const id=ids.find(k=>next[k].channel===track.channel+1)||ids[index%ids.length],p=next[id],last=Math.max(0,...track.notes.map(n=>n.at+n.length)),count=Math.max(1,Math.ceil(last/32));if(count+p.clips.length>16)throw new Error(`${id.toUpperCase()} needs ${count} new clips; remove clips first. No MIDI was imported.`);const additions=[];for(let segment=0;segment<count;segment++){const start=segment*32,notes=track.notes.filter(n=>n.at<start+32&&n.at+n.length>start).map(n=>({...n,at:Math.max(0,n.at-start),length:Math.min(start+32,n.at+n.length)-Math.max(start,n.at)}));if(notes.length>512)throw new Error('A MIDI segment exceeds 512 notes. No MIDI was imported.');additions.push({id:crypto.randomUUID(),name:(track.name||'MIDI channel '+(track.channel+1))+(count>1?' / '+(segment+1):''),performance:validatePerformance({bars:8,notes,lanes:{},countIn:0,click:false},controls)});}p.enabled=true;p.channel=track.channel+1;p.clips.push(...additions);p.active=additions[0].id;p.chain=additions.map(c=>c.id);p.mode=count>1?'chain':'clip';}engine.state.parts=next;loading=true;engine.set('tempo',parsed.tempo);focus(ids.find(k=>next[k].enabled)||ids[0]);engine.configure();loading=false;status(`Imported ${parsed.tracks.length} MIDI tracks as cabinet clips. Long tracks were split into eight-bar clips.`);};
- engine.exportMidi=()=>{if(current&&selected())selected().performance=structuredClone(engine.state.performance);const enabled=ids.filter(id=>engine.state.parts[id].enabled);if(!enabled.length)return [{name:'Shared performance',channel:0,notes:engine.state.performance.notes}];return enabled.map(id=>{const p=engine.state.parts[id],chain=p.mode==='chain'?p.chain:[p.active],notes=[];let offset=0;for(const key of chain){const c=p.clips.find(c=>c.id===key);notes.push(...c.performance.notes.map(n=>({...n,at:n.at+offset})));offset+=c.performance.bars*4;}return {name:id.toUpperCase(),channel:p.channel-1,notes};});};
+ engine.importMidi=parsed=>{
+  if(busy())return;
+  const next=structuredClone(engine.state.parts),assigned=new Map();
+  // Reserve matching channels first so a new channel never displaces a later match.
+  for(const {channel}of parsed.tracks){
+   const match=ids.find(id=>next[id].channel===channel+1);
+   if(match)assigned.set(channel,match);
+  }
+  let first;
+  for(const track of parsed.tracks){
+   if(!assigned.has(track.channel)){
+    const free=ids.filter(id=>![...assigned.values()].includes(id));
+    if(!free.length)throw new Error(`Choose a MIDI file with up to ${ids.length} independent channels. No MIDI was imported.`);
+    assigned.set(track.channel,free.find(id=>!next[id].enabled)||free[0]);
+   }
+   const id=assigned.get(track.channel),part=next[id],bars=midiClipBars(track);
+   first??=id;
+   if(bars.length+part.clips.length>16)throw new Error(`${id.toUpperCase()} needs ${bars.length} new clips. Remove clips first. No MIDI was imported.`);
+   let start=0;
+   const additions=bars.map((length,index)=>{
+    const end=start+length*4;
+    const notes=track.notes.filter(n=>n.at<end&&n.at+n.length>start)
+     .map(n=>({...n,at:Math.max(0,n.at-start),length:Math.min(end,n.at+n.length)-Math.max(start,n.at)}));
+    if(notes.length>512)throw new Error('A MIDI segment exceeds 512 notes. No MIDI was imported.');
+    start=end;
+    const suffix=bars.length>1?' / '+(index+1):'';
+    const name=(track.name||'MIDI channel '+(track.channel+1)).slice(0,80-suffix.length)+suffix;
+    return {id:crypto.randomUUID(),name,performance:validatePerformance({bars:length,notes,lanes:{},countIn:0,click:false},controls)};
+   });
+   part.enabled=true;part.channel=track.channel+1;
+   part.clips.push(...additions);part.active=additions[0].id;
+   part.chain=additions.map(c=>c.id);part.mode=additions.length>1?'chain':'clip';
+  }
+  engine.history?.flush();
+  engine.dropNotes?.(()=>true);
+  engine.state.parts=next;
+  loading=true;
+  try{engine.set('tempo',parsed.tempo);focus(first);engine.configure();}
+  finally{loading=false;}
+  engine.history?.flush();
+ };
+ engine.exportMidi=()=>{
+  if(current&&selected())selected().performance=structuredClone(engine.state.performance);
+  const enabled=ids.filter(id=>engine.state.parts[id].enabled);
+  if(!enabled.length){
+   const clip=engine.state.performance;
+   return [{name:current?selected().name:'Shared performance',channel:current?part().channel-1:0,notes:clip.notes,beats:clip.bars*4}];
+  }
+  return enabled.map(id=>{
+   const p=engine.state.parts[id],chain=p.mode==='chain'?p.chain:[p.active],notes=[];
+   let offset=0;
+   for(const key of chain){
+    const c=p.clips.find(c=>c.id===key);
+    notes.push(...c.performance.notes.map(n=>({...n,at:n.at+offset})));
+    offset+=c.performance.bars*4;
+   }
+   return {name:p.mode==='chain'?id.toUpperCase():p.clips.find(c=>c.id===p.active).name,channel:p.channel-1,notes,beats:offset};
+  });
+ };
  engine.addEventListener('patchload',()=>{lastState=engine.state;focus(ids.includes(engine.state.partFocus)?engine.state.partFocus:'');});render();return {render};
 }

@@ -3,6 +3,15 @@ import { defaults, normal } from './model.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const TAU=Math.PI*2;
+// These names are constant throughout a performance. Build them once instead
+// of concatenating the same strings in both oversampling passes every frame.
+const oscillatorKeys=[1,2,3].map(n=>{
+  const prefix='v'+n;
+  return {
+    lf:prefix+'lf',pitch:prefix+'pitch',fm:prefix+'fm',coarse:prefix+'coarse',
+    fine:prefix+'fine',pw:prefix+'pw',saw:prefix+'saw',pulse:prefix+'pulse'
+  };
+});
 export function polyBlep(t,dt) {
   if(t<dt){t/=dt;return t+t-t*t-1;}
   if(t>1-dt){t=(t-1)/dt;return t*t+t+t+1;}
@@ -105,14 +114,16 @@ export class SynthCore {
     let filtered=0;
     for(let sub=0;sub<2;sub++){
       for(let k=0;k<3;k++){
-        const n=k+1,base='v'+n;
-        const pitch=p[base+'lf']>.5?0:this.input(base+'pitch');
-        let hz=clamp((p[base+'lf']>.5?.5:130.81278265)*2**clamp(pitch+p[base+'coarse']/12+p[base+'fine']/1200+this.input(base+'fm')*p[base+'fm'], -16,12),.01,this.rate*.4);if(this.calibration.enabled&&p[base+'lf']<.5)hz=clamp(calibratedFrequency(hz,this.calibration.units.arp),.01,this.rate*.4);
+        const keys=oscillatorKeys[k],lf=p[keys.lf];
+        const pitch=lf>.5?0:this.input(keys.pitch);
+        const octaves=clamp(pitch+p[keys.coarse]/12+p[keys.fine]/1200+this.input(keys.fm)*p[keys.fm],-16,12);
+        let hz=clamp((lf>.5?.5:130.81278265)*2**octaves,.01,this.rate*.4);
+        if(this.calibration.enabled&&lf<.5)hz=clamp(calibratedFrequency(hz,this.calibration.units.arp),.01,this.rate*.4);
         const dt=hz/this.osRate,t=this.phases[k];
-        const pw=clamp(p[base+'pw']+(k===1?this.input('v2pwm')*p.v2pwm*.1:0),.03,.97);
+        const pw=clamp(p[keys.pw]+(k===1?this.input('v2pwm')*p.v2pwm*.1:0),.03,.97);
         const saw=2*t-1-polyBlep(t,dt);
         const pulse=(t<pw?1:-1)+polyBlep(t,dt)-polyBlep((t-pw+1)%1,dt);
-        s[base+'saw']=saw;s[base+'pulse']=pulse;
+        s[keys.saw]=saw;s[keys.pulse]=pulse;
         if(k===1){s.v2sine=Math.sin(TAU*t);this.tri=dt*4*((t<.5?1:-1)+polyBlep(t,dt)-polyBlep((t+.5)%1,dt))+(1-dt*4)*this.tri;s.v2tri=this.tri*3;}
         this.phases[k]=(t+dt)%1;
       }

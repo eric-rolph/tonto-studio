@@ -5,9 +5,56 @@ export function validateParts(raw,controls,ids=cabinetIds){const result=partDefa
 export function locateClip(part,beat){const list=part.mode==='chain'?part.chain.map(id=>part.clips.find(c=>c.id===id)).filter(Boolean):[part.clips.find(c=>c.id===part.active)||part.clips[0]];const total=list.reduce((n,c)=>n+c.performance.bars*4,0);let local=((beat%total)+total)%total,offset=0;for(let i=0;i<list.length;i++){const c=list[i],length=c.performance.bars*4;if(local<length)return {clip:c,beat:local,key:Math.floor(beat/total)+':'+i,offset:beat-local};local-=length;offset+=length;}return {clip:list[0],beat:0,key:'0:0',offset:0};}
 export class PartClocks {
  constructor(rate,voice,parameter,ids=cabinetIds){this.rate=rate;this.ids=ids;this.voice=voice;this.clocks=Object.fromEntries(ids.map(id=>[id,new PerformanceClock(rate,n=>voice(id,n),(k,v)=>parameter(k,v))]));this.keys={};this.parts=partDefaults(ids);this.plans=[];}
- configure(parts){this.parts=parts;this.keys={};this.plans=this.ids.filter(id=>parts[id]?.enabled).map(id=>{const p=parts[id],list=p.mode==='chain'?p.chain.map(key=>p.clips.find(c=>c.id===key)).filter(Boolean):[p.clips.find(c=>c.id===p.active)||p.clips[0]];return {id,part:p,list,total:list.reduce((n,c)=>n+c.performance.bars*4,0)};});for(const id of this.ids)if(!parts[id]?.enabled){this.clocks[id].live=null;this.clocks[id].stop();this.voice(id,null);}}
- live(id,n){const c=this.clocks[id];if(c){if(n)c.liveOn(n);else c.liveOff();}}
+ configure(parts){
+  this.parts=parts;
+  const previous=this.plans;
+  this.plans=[];
+  for(const id of this.ids){
+   const p=parts[id],old=previous.find(plan=>plan.id===id),clock=this.clocks[id];
+   if(!p?.enabled){
+    // A routing edit must not send a note-off to the shared keyboard.
+    if(old||clock.live||clock.running){
+     clock.live=null;clock.stop();this.voice(id,null);delete this.keys[id];
+    }
+    continue;
+   }
+   const list=p.mode==='chain'?p.chain.map(key=>p.clips.find(c=>c.id===key)).filter(Boolean):[p.clips.find(c=>c.id===p.active)||p.clips[0]];
+   const total=list.reduce((n,c)=>n+c.performance.bars*4,0);
+   // Clip edits are made with transport stopped. Preserve an active voice
+   // when only a cable or another unrelated patch setting has changed.
+   if(!old||old.total!==total||old.list.length!==list.length||list.some((clip,i)=>clip.id!==old.list[i].id))delete this.keys[id];
+   this.plans.push({id,part:p,list,total,silenced:old?.silenced});
+  }
+ }
+ live(id,n){
+  const c=this.clocks[id];if(!c)return;
+  if(this.plans.find(plan=>plan.id===id)?.silenced)c.live=n;
+  else if(n)c.liveOn(n);
+  else c.liveOff();
+ }
  stop(){this.keys={};for(const c of Object.values(this.clocks))c.stop();}
- tick(beat){if(!this.plans.length)return;const solo=this.plans.some(plan=>plan.part.solo);for(const plan of this.plans){const {id,part:p,list,total}=plan,c=this.clocks[id];if(p.mute||(solo&&!p.solo)){if(c.running)c.stop();if(!plan.silenced){this.voice(id,null);plan.silenced=true;}continue;}plan.silenced=false;if(beat===null){if(c.running)c.stop();continue;}const cycle=Math.floor(beat/total);let local=beat-cycle*total,index=0;while(index<list.length-1&&local>=list[index].performance.bars*4){local-=list[index].performance.bars*4;index++;}const key=cycle*32+index;if(this.keys[id]!==key){const live=c.live;c.start({...list[index].performance,loop:true,click:false},{tempo:60,startFrame:Math.round((beat-local)*this.rate)});c.live=live;this.keys[id]=key;}c.tick(Math.round(beat*this.rate));}}
+ tick(beat){
+  if(!this.plans.length)return;
+  const solo=this.plans.some(plan=>plan.part.solo);
+  for(const plan of this.plans){
+   const {id,part:p,list,total}=plan,c=this.clocks[id];
+   if(p.mute||(solo&&!p.solo)){
+    if(c.running)c.stop();
+    if(!plan.silenced){this.voice(id,null);plan.silenced=true;}
+    continue;
+   }
+   if(plan.silenced&&c.live)c.emit(false);
+   plan.silenced=false;
+   if(beat===null){if(c.running)c.stop();continue;}
+   const cycle=Math.floor(beat/total);let local=beat-cycle*total,index=0;
+   while(index<list.length-1&&local>=list[index].performance.bars*4){local-=list[index].performance.bars*4;index++;}
+   const key=cycle*32+index;
+   if(!c.running||this.keys[id]!==key){
+    c.start({...list[index].performance,loop:true,click:false},{tempo:60,startFrame:Math.round((beat-local)*this.rate)});
+    this.keys[id]=key;
+   }
+   c.tick(Math.round(beat*this.rate));
+  }
+ }
 
 }

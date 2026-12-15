@@ -9,18 +9,18 @@
   </a>
 </p>
 
-## Device setup and calibration
+TONTO Studio is a browser instrument with five synthesizer cabinets, a shared patch bus, a spectral processor, microphone and MIDI input, an EMS pin matrix and a two-stem tape deck.
 
-Both studios now include saved keyboard/channel, microphone and output choices; live MIDI activity; and a downloadable device check. Calibration can fit oscillator tuning and tracking from multiple documented pitches. Recovery supports retry after a storage failure, and pending microphone/tape starts can be canceled safely. See the [workflow and validation guide](docs/studio-completion.md).
+[Open the live studio](https://tonto-studio.ericrolph.workers.dev/) or read the [workflow and validation guide](docs/studio-completion.md).
 
-## Session and performance update
+## First session
 
-Automatic local recovery now includes unfinished recordings. Shared transport, MIDI clock, cabinet clip banks/chains, overdub, draggable notes and automation, tape trims/fades, MIDI files and 24-bit/32-bit float WAV are available. The standalone 2600 also has performance capture, MIDI learn and patch undo/redo. TONTO adds frequency shifting, phasing and quad routing. See the [workflow, limits and validation guide](docs/studio-completion.md), including the remaining hardware-calibration work.
+1. Play a key on **Living bass**. Hold A and raise **Expression** to open the filter. The ARP oscillator is feeding the Moog, so the Moog channel carries the sound.
+2. Open **Browse library** to preview patches without loading them. The arrows beside the patch name load the adjacent sound.
+3. Type `/` and search for `moog cutoff`. Press Enter, then click the displayed value to type an exact frequency. Hold Shift while dragging a dial for finer adjustments.
+4. Press the red circle to record the cabinet mix to tape. Press the square to finish. In **Tape**, set trims and fades, then choose **Export mix WAV** or **Save session**.
 
-
-A browser instrument with five synthesizer cabinets, a shared patch bus, microphone and MIDI input, an EMS-style pin matrix, and a two-stem tape deck.
-
-Live site: https://tonto-studio.ericrolph.workers.dev/
+The desk contains six linked channel strips, a stereo or quad scope, transport and keyboard. Level and pan are patch settings. **M** and **S** isolate cabinet outputs for listening and new recordings. They leave patch cables connected and reset on patch load. **Clear M/S** clears these temporary choices.
 
 ## Play
 
@@ -34,7 +34,7 @@ The Sequencer & utilities cabinet has three eight-step rows, rests/skips, variab
 
 Save stores patches locally. Export/import transfers the complete console state as JSON. Existing 2600 Studio JSON patches import into the ARP cabinet, which also includes all 64 ARP presets. Factory scenes describe synthesis techniques, not verified recreations of commercial recordings.
 
-Tape records stereo cabinet audio and a separate preamplified mono microphone stem. There are eight takes of up to three minutes, varispeed, saturation, wow/flutter, reverse, offsets, overdub layers, audio import and PCM WAV export. Tape speed and pitch move together. Recordings are in memory. **Save session** downloads a `.synthsession` file containing the patch, tape settings, and every take as exact 32-bit float audio. **Open session** restores it in this studio. Save before refreshing or closing; patch JSON alone does not include recordings.
+Tape records stereo cabinet audio and a separate preamplified mono microphone stem. There are eight takes of up to three minutes, varispeed, saturation, wow/flutter, reverse, offsets, overdub layers, audio import and PCM WAV export. Tape speed and pitch move together. Automatic recovery keeps a local copy when browser storage is available. **Save session** downloads a `.synthsession` file containing the patch, tape settings, and every take as exact 32-bit float audio. **Open session** restores it in this studio. Save a session before closing to keep a portable backup. Patch JSON excludes audio.
 
 The **Spectral studio** cabinet adds a 14-control fixed filter bank, simultaneous low/band/high-pass outputs, and a 12-band vocoder. Its normal connections receive Moog audio, microphone modulation, and a Moog saw carrier. Try patches 15–18. All processing outputs remain patchable regardless of the selected monitor.
 
@@ -68,23 +68,21 @@ Modern mode automatically adapts pitch, gate and connector conventions without q
 
 ## Develop and deploy
 
-Requirements: Node.js, npm, a recent Chrome or Edge, and the existing Windows-user Cloudflare credential store.
+Use Node.js 22 or newer, npm, and a recent Chrome or Edge. The studio serves static ES modules directly. Development and testing require no Cloudflare credentials.
 
-```powershell
-npm.cmd ci
-npm.cmd run dev
-npm.cmd run check
-npm.cmd run test:browser
-./scripts/deploy-local.ps1
+```sh
+npm ci
+npx playwright install chromium
+npm run check
+npm run test:browser
+npm run dev
 ```
 
-Local development uses port 8790. Browser tests start that server automatically when needed; CI uses port 8791 for its isolated checkout. `window.studio` exposes a diagnostic handle only on localhost/127.0.0.1. No diagnostics are exposed on the public Worker origin.
+The local server runs on port 8790. Browser tests launch it if needed. CI uses port 8791. Run `npm run test:stress` for the three-minute capture, recovery and export test. Only localhost and 127.0.0.1 expose the `window.studio` diagnostic handle.
 
-GitHub Actions runs on the dedicated `windows11-tonto-studio` self-hosted runner with label `tonto-studio`, installed outside the repository. A push to `main` installs locked dependencies, checks JavaScript and DSP behavior, runs the browser tests, then deploys the `tonto-studio` Worker. This repository and runner are separate from 2600 Studio.
+GitHub Actions runs the [verification workflow](.github/workflows/ci.yml) on pull requests. Pushes to main also run the [deployment workflow](.github/workflows/deploy.yml) on Ubuntu. Deployment uses the repository's Cloudflare credentials after syntax, manifest, unit and Chromium checks pass. The Windows scripts support optional local operations.
 
-Cloudflare credentials remain encrypted with Windows DPAPI under `%LOCALAPPDATA%\CodexPrivate\Cloudflare`. The deployment script loads the existing credential store for the current Windows user and clears temporary environment values afterwards. No credentials are committed or stored as GitHub secrets. The runner's authentication files also remain outside this repository.
-
-The runner is a hidden user process, not an installed Windows service. After a reboot, run `./scripts/start-runner.ps1`. Your PC and runner must be online to publish updates; the deployed Worker stays available when the PC is off.
+The Latin subsets of DM Sans, Barlow Condensed and IBM Plex Mono are served from [public/fonts](public/fonts) with their SIL Open Font Licenses. The instrument uses local browser audio and storage. Cloudflare Web Analytics remains enabled.
 
 ## Verification
 

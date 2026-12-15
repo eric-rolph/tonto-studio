@@ -6,7 +6,12 @@ import {StepSequencer} from './sequencer.js';
 import {Utilities} from './utilities.js';
 import {SpectralProcessor} from './spectral.js';
 import {PerformanceRuntime} from './performance-runtime.js';
+import {cabinetIds} from './parts.js';
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const mixChannels=[...cabinetIds,'fx'].map(id=>({
+ id,level:id+'.level',pan:id+'.pan',rear:id+'.rear',out:id+'.out'
+}));
+const voiceOutputs=['moog','buchla','ems','euro'].map(id=>({id,pitch:id+'.pitchOut',gate:id+'.gateOut'}));
 class Oscillator {
  constructor(){this.phase=0;}
  tick(hz,rate,pw=.5){if(this.calibration)hz=calibratedFrequency(hz,this.calibration);const dt=clamp(hz,.001,rate*.4)/rate,t=this.phase;this.phase=(t+dt)%1;this.sine=Math.sin(TAU*t);this.saw=2*t-1-polyBlep(t,dt);this.pulse=(t<pw?1:-1)+polyBlep(t,dt)-polyBlep((t-pw+1)%1,dt);return this.sine;}
@@ -23,25 +28,56 @@ export class ModularCore {
   const original=this.arp.input.bind(this.arp);
   const canRetrigger=this.arp.keyboardRetrigger.bind(this.arp);this.arp.keyboardRetrigger=id=>this.arpExternal[id]?['bridge.gate','arp.gate'].includes(this.arpExternal[id].source):canRetrigger(id);
   this.arp.input=id=>this.arpExternal[id]?transfer(this.arpExternal[id],this.previous[this.arpExternal[id].source]||0,this.hum):original(id);
-  this.arpSignalKeys=Object.keys(ports).filter(k=>k.startsWith('arp.')&&ports[k].direction==='output'&&k!=='arp.out');
+  this.arpSignalKeys=Object.keys(ports).filter(k=>k.startsWith('arp.')&&ports[k].direction==='output'&&k!=='arp.out').map(id=>({id,source:id.slice(4)}));
   this.grainBuffer=new Float32Array(rate*3);this.write=0;this.grainPhases=[0,.25,.5,.75];this.grainStarts=[0,0,0,0];this.resBuffer=new Float32Array(rate);this.resWrite=0;this.resLow=0;this.delay=new Float32Array(Math.floor(rate*.113));this.delay2=new Float32Array(Math.floor(rate*.173));this.dp=0;this.dp2=0;this.dcIn=0;this.dcOut=0;this.last=new Float32Array(7);
+  this.mixer=mixChannels.map(channel=>({...channel,monitor:1,target:1,peak:0}));
+  this.monitorStep=1/Math.max(1,Math.round(.005*rate));
   this.configure(this.state);
  }
  configure(raw){
+  const wasIndependent=this.state.parts.arp.enabled;
   this.state=validatePatch(raw);this.arp.calibration=this.state.calibration;const owners=['moog','moog','moog','buchla','buchla','ems','ems','ems','euro'];for(let i=0;i<this.oscs.length;i++)this.oscs[i].calibration=this.state.calibration.enabled?this.state.calibration.units[owners[i]]:null;this.corrected=null;this.target={...this.state.params};this.connections={};const counts={};
   for(const s of Object.values(this.state.routes))counts[s]=(counts[s]||0)+1;
   for(const [id,p]of Object.entries(ports))if(p.direction==='input'){
    const explicit=this.state.routes[id],source=explicit||p.normal;
-   if(source&&(!id.startsWith('arp.')||explicit))this.connections[id]=compileCable(source,id,this.state.cables[id],this.state,counts[source]||1,!explicit);
+   if(source&&(!id.startsWith('arp.')||explicit)){
+    const cable=compileCable(source,id,this.state.cables[id],this.state,counts[source]||1,!explicit);
+    cable.explicit=!!explicit;
+    cable.part=!explicit&&this.state.parts[p.family]?.enabled?p.family:null;
+    this.connections[id]=cable;
+   }
   }
   this.arpExternal=Object.fromEntries(Object.entries(this.connections).filter(([k])=>k.startsWith('arp.')).map(([k,v])=>[k.slice(4),v]));
   this.hasHum=Object.values(this.connections).some(c=>c.floating);
   this.matrix=Array.from({length:16},()=>[]);
   for(const [cell,gain]of Object.entries(this.state.matrix)){const [row,col]=cell.split(':').map(Number);this.matrix[col].push({source:matrixSources[row],gain:gain*(this.state.mode==='historical'?1+Math.sin(row*37+col*13)*.025:1)});}
   this.matrixById=Object.fromEntries(matrixDestinations.map((id,i)=>[id,this.matrix[i]]));
-  this.updateActive();
+  const solo=Object.values(this.state.parts).some(part=>part.enabled&&part.solo);
+  for(const channel of this.mixer){
+   const part=this.state.parts[channel.id];
+   channel.audible=!part?.enabled||!part.mute&&(!solo||part.solo);
+  }
   this.arp.set(Object.fromEntries(Object.entries(this.target).filter(([k])=>k.startsWith('arp.')).map(([k,v])=>[k.slice(4),v])));
+  // Start a fresh voice on the actual patch. Smoothing from factory defaults
+  // would briefly leak the Moog when loading a patch with its fader down.
+  if(!this.frame){Object.assign(this.params,this.target);Object.assign(this.arp.params,this.arp.target);}
+  if(wasIndependent!==this.state.parts.arp.enabled){
+   if(!this.state.parts.arp.enabled&&this.gate)this.arp.noteOn(this.note,this.velocity,false,this.lower,this.upper);
+   else this.arp.noteOff();
+  }
+  this.updateActive();
   this.sequence.configure(this.state);
+ }
+ setMonitorMix(muted){
+  for(const channel of this.mixer){
+   channel.target=muted.includes(channel.id)?0:1;
+   if(!this.frame)channel.monitor=channel.target;
+  }
+ }
+ takeCabinetPeaks(){
+  const peaks={};
+  for(const channel of this.mixer){peaks[channel.id]=channel.peak;channel.peak=0;}
+  return peaks;
  }
  set(values){for(const [k,v]of Object.entries(values))if(k in defaults&&Number.isFinite(v)){this.target[k]=v;this.state.params[k]=v;}this.arp.set(Object.fromEntries(Object.entries(values).filter(([k])=>k.startsWith('arp.')).map(([k,v])=>[k.slice(4),v])));if(Object.keys(values).some(k=>k.endsWith('.level')))this.updateActive();}
  updateActive(){
@@ -51,13 +87,18 @@ export class ModularCore {
    if(active.has('ems'))for(const [cell]of Object.entries(this.state.matrix))active.add(ports[matrixSources[+cell.split(':')[0]]].family);
   }this.active=Object.fromEntries([...active].map(k=>[k,true]));
  }
- on(note,velocity=1,retrigger=true,lower=note,upper=note){this.note=clamp(note,0,127);this.velocity=velocity;this.gate=true;this.retrigger=retrigger;if(!this.state.parts.arp.enabled)this.arp.noteOn(this.note,velocity,retrigger,lower,upper);}
- keyboardRetrigger(id){const family=id.split('.')[0];const retrigger=this.state.parts[family]?.enabled?this.partNotes[family]?.retrigger:this.retrigger;return retrigger&&(!this.state.routes[id]||['bridge.gate','arp.gate','moog.gateOut','buchla.gateOut','ems.gateOut','euro.gateOut'].includes(this.state.routes[id]));}
+ on(note,velocity=1,retrigger=true,lower=note,upper=note){this.note=clamp(note,0,127);this.lower=lower;this.upper=upper;this.velocity=velocity;this.gate=true;this.retrigger=retrigger;if(!this.state.parts.arp.enabled)this.arp.noteOn(this.note,velocity,retrigger,lower,upper);}
+ keyboardRetrigger(id){
+  const cable=this.connections[id];
+  const family=cable?.explicit?ports[cable.source].family:ports[id].family;
+  const retrigger=this.state.parts[family]?.enabled?this.partNotes[family]?.retrigger:this.retrigger;
+  return retrigger&&(!cable?.explicit||['bridge.gate','arp.gate','moog.gateOut','buchla.gateOut','ems.gateOut','euro.gateOut'].includes(cable.source));
+ }
  off(){this.gate=false;if(!this.state.parts.arp.enabled)this.arp.noteOff();}
- partOn(id,n){const old=this.partNotes[id]||{note:48,velocity:1};this.partNotes[id]=n?{...n,gate:true}:{...old,gate:false,retrigger:false};if(id==='arp'){if(n)this.arp.noteOn(n.note,n.velocity,n.retrigger,n.lower,n.upper);else this.arp.noteOff();}}
+ partOn(id,n){const old=this.partNotes[id]||{note:48,velocity:1};this.partNotes[id]=n?{...n,gate:true}:{...old,gate:false,retrigger:false};if(id==='arp'&&this.state.parts.arp.enabled){if(n)this.arp.noteOn(n.note,n.velocity,n.retrigger,n.lower,n.upper);else this.arp.noteOff();}}
  partCV(id){return ((this.partNotes[id]?.note??48)-48)/12+Math.round(this.params.octave)+this.params.bend/12;}
  random(){let x=this.seed;x^=x<<13;x^=x>>>17;x^=x<<5;this.seed=x;return (x>>>0)/2147483648-1;}
- input(id,fallback=0){const cable=this.connections[id];if(!cable)return fallback;const explicit=this.state.routes[id];let value=(explicit?this.previous[cable.source]:this.signals[cable.source])??0;const family=id.split('.')[0];if(!explicit&&this.state.parts[family]?.enabled){if(cable.source==='bridge.pitch')value=this.partCV(family);if(cable.source==='bridge.gate')value=this.partNotes[family]?.gate?5:0;}return transfer(cable,value,this.hum);}
+ input(id,fallback=0){const cable=this.connections[id];if(!cable)return fallback;let value=(cable.explicit?this.previous[cable.source]:this.signals[cable.source])??0;if(cable.part){if(cable.source==='bridge.pitch')value=this.partCV(cable.part);if(cable.source==='bridge.gate')value=this.partNotes[cable.part]?.gate?5:0;}return transfer(cable,value,this.hum);}
  emsInput(id,fallback=0){if(this.state.routes[id])return this.input(id);const pins=this.matrixById[id];if(this.state.parts.ems.enabled&&pins?.length===1&&pins[0].gain===1){if(['ems.pitch','ems.pitch2'].includes(id)&&pins[0].source==='bridge.seq')return this.partCV('ems');if(id==='ems.gate'&&pins[0].source==='bridge.clock')return this.partNotes.ems?.gate?5:0;}if(pins?.length){let value=0;for(const pin of pins)value+=(this.signals[pin.source]||0)*pin.gain;return clamp(value,-20,20);}return fallback;}
  frequency(cv,semi=0,scale=1){return clamp(130.81278265*2**clamp(cv/scale+semi/12,-14,8),.02,this.rate*.38);}
  tick(mic=0){
@@ -75,7 +116,7 @@ export class ModularCore {
   this.utilities.tick(p,s,this.utilityInput,reset);
   this.lfoPhase=(this.lfoPhase+p['bridge.lfo']/rate)%1;s['bridge.lfoOut']=Math.sin(TAU*this.lfoPhase)*5;s['bridge.noise']=this.random();
   s['bridge.scaleOut']=this.input('bridge.scaleIn')*p['bridge.scale']+p['bridge.bias'];const tg=this.connections['bridge.triggerIn'];const trigger=tg?(this.previous[tg.source]||0):s['bridge.gate'];const active=!tg?.blocked&&(tg?.sourceTrigger==='s'?trigger<1:trigger>2);s['bridge.strig']=active?0:5;s['bridge.vtrig']=active?5:0;
-  for(const f of ['moog','buchla','ems','euro']){const independent=this.state.parts[f].enabled,gate=independent?this.partNotes[f]?.gate:this.gate;s[f+'.pitchOut']=(independent?this.partCV(f):s['bridge.pitch'])*(f==='buchla'?1.2:1);s[f+'.gateOut']=f==='moog'?(gate?0:5):(gate?(f==='buchla'?10:5):0);}
+  for(const {id,pitch,gate} of voiceOutputs){const independent=this.state.parts[id].enabled,open=independent?this.partNotes[id]?.gate:this.gate;s[pitch]=(independent?this.partCV(id):s['bridge.pitch'])*(id==='buchla'?1.2:1);s[gate]=id==='moog'?(open?0:5):(open?(id==='buchla'?10:5):0);}
   if(this.active.moog){const mcv=this.input('moog.pitch'),mg=this.input('moog.gate',5)<1;
   s['moog.env']=this.env.tick(mg,p['moog.attack'],p['moog.decay'],p['moog.sustain'],p['moog.release'],rate,this.keyboardRetrigger('moog.gate'))*10;
   const mhz=this.frequency(mcv+p['moog.fm']*this.input('moog.fmIn'),p['moog.tune']);let mf=0;
@@ -94,7 +135,7 @@ export class ModularCore {
   this.bPhase=(this.bPhase+1/(rate*(p['buchla.attack']+p['buchla.decay'])))%1;const bg=p['buchla.cycle']>.5?this.bPhase<p['buchla.attack']/(p['buchla.attack']+p['buchla.decay']):this.input('buchla.gate')>2;
   s['buchla.function']=this.benv.tick(bg,p['buchla.attack'],p['buchla.decay'],0,p['buchla.decay'],rate,this.keyboardRetrigger('buchla.gate')&&p['buchla.cycle']<.5)*10;
   const btarget=clamp(p['buchla.initial']+this.input('buchla.lpgCV')*.1,0,1);this.bLag+=(btarget-this.bLag)*(1-Math.exp(-1/(rate*(btarget>this.bLag?.003:p['buchla.vactrol']*.22))));const blg=1-Math.exp(-TAU*(70+this.bLag**1.6*(800+p['buchla.color']*13000))/rate);this.bLow+=blg*(this.input('buchla.audio')-this.bLow);this.bLow2+=blg*(this.bLow-this.bLow2);s['buchla.out']=this.bLow2*this.bLag*1.4;}
-  if(this.active.arp){this.arp.target.octave=p['arp.octave']+Math.round(p.octave);this.arp.target.bend=p['arp.bend']+p.bend;const av=this.arp.tick(mic);this.arpLeft=av[0];this.arpRight=av[1];for(const id of this.arpSignalKeys)s[id]=this.arp.signals[id.slice(4)]||0;s['arp.out']=(av[0]+av[1])*.7071;}
+  if(this.active.arp){this.arp.target.octave=p['arp.octave']+Math.round(p.octave);this.arp.target.bend=p['arp.bend']+p.bend;const av=this.arp.tick(mic);this.arpLeft=av[0];this.arpRight=av[1];for(const {id,source} of this.arpSignalKeys)s[id]=this.arp.signals[source]||0;s['arp.out']=(av[0]+av[1])*.7071;}
   if(this.active.ems){s['ems.x']=p.joyX*5;s['ems.y']=p.joyY*5;this.oscs[5].tick(this.frequency(this.emsInput('ems.pitch',s['bridge.pitch'])+this.emsInput('ems.fm1')*.12,p['ems.tune']),rate);this.oscs[6].tick(this.frequency(this.emsInput('ems.pitch2',s['bridge.pitch'])+this.emsInput('ems.fm2')*.12,p['ems.tune']+p['ems.detune']),rate);this.oscs[7].tick(p['ems.lfo']*2**clamp(this.emsInput('ems.pitch3')+this.emsInput('ems.fm3')*.1,-6,8),rate);s['ems.osc1']=this.oscs[5].pulse;s['ems.osc2']=this.oscs[6].sine;s['ems.osc3']=this.oscs[7].sine*5;
   const eg=this.emsInput('ems.gate',s['bridge.gate'])>2;if((eg&&!this.emsGate)||(p['ems.cycle']>.5&&this.emsStage<0)){this.emsStage=0;this.emsTime=0;}this.emsGate=eg;
   if(this.emsStage>=0){this.emsTime+=1/rate;const duration=[p['ems.attack'],p['ems.on'],p['ems.decay'],p['ems.off']][this.emsStage];this.emsEnv=this.emsStage===0?Math.min(1,this.emsTime/duration):this.emsStage===1?1:this.emsStage===2?Math.max(0,1-this.emsTime/duration):0;if(this.emsTime>=duration){this.emsTime=0;this.emsStage++;if(this.emsStage===4)this.emsStage=-1;}}
@@ -110,24 +151,93 @@ export class ModularCore {
   const size=Math.max(32,p['euro.size']*rate);let grains=0;for(let g=0;g<4;g++){this.grainPhases[g]+=1/size;if(this.grainPhases[g]>=1){this.grainPhases[g]-=1;this.grainStarts[g]=this.write-size*(1.2+g*.13);}let read=(this.grainStarts[g]+this.grainPhases[g]*size*p['euro.rate']+this.grainBuffer.length*4)%this.grainBuffer.length;const j=Math.floor(read),frac=read-j;grains+=(this.grainBuffer[j]*(1-frac)+this.grainBuffer[(j+1)%this.grainBuffer.length]*frac)*(.5-.5*Math.cos(TAU*this.grainPhases[g]))*.5;}
   s['euro.grains']=grains;s['euro.out']=s['euro.resonated']*(1-p['euro.grain'])+grains*p['euro.grain'];}
   if(this.active.fx)this.spectral.tick(p,s,this.utilityInput);
-  const solo=Object.values(this.state.parts).some(part=>part.enabled&&part.solo),audible=id=>{const part=this.state.parts[id];return !part?.enabled||!part.mute&&(!solo||part.solo);};
-  let left=0,right=0;this.last.fill(0);for(const f of ['moog','buchla','arp','ems','euro','fx']){if(!audible(f))continue;const level=p[f+'.level'],pan=clamp(p[f+'.pan']+(f==='ems'?this.emsInput('ems.panCV')*.1:0),-1,1),rear=p[f+'.rear'],frontGain=Math.sqrt(1-rear),rearGain=Math.sqrt(rear);let l,r;if(f==='arp'){l=(this.arpLeft||0)*level;r=(this.arpRight||0)*level;}else{const signal=s[f+'.out']*level;l=signal*Math.sqrt((1-pan)*.5);r=signal*Math.sqrt((1+pan)*.5);}left+=l;right+=r;this.last[3]+=l*frontGain;this.last[4]+=r*frontGain;this.last[5]+=l*rearGain;this.last[6]+=r*rearGain;}
-  s['bridge.mix']=(left+right)*.7071;this.last[0]=Math.tanh(left);this.last[1]=Math.tanh(right);this.last[2]=s['bridge.mic'];for(let i=3;i<7;i++)this.last[i]=Math.tanh(this.last[i]);
-  this.signals=this.previous;this.previous=s;this.retrigger=false;for(const n of Object.values(this.partNotes))n.retrigger=false;this.frame++;return this.last;
+  this.mix(p,s);
+  this.signals=this.previous;this.previous=s;this.retrigger=false;for(const id of cabinetIds)if(this.partNotes[id])this.partNotes[id].retrigger=false;this.frame++;return this.last;
+ }
+ mix(p,s){
+  let busLeft=0,busRight=0,left=0,right=0;
+  this.last.fill(0);
+  for(const channel of this.mixer){
+   // Five milliseconds of gain ramp on a monitor change prevents a hard
+   // discontinuity. The patchable mixer output stays upstream of this gain.
+   if(channel.monitor!==channel.target){
+    channel.monitor=channel.target?Math.min(1,channel.monitor+this.monitorStep):Math.max(0,channel.monitor-this.monitorStep);
+   }
+   const level=p[channel.level];
+   if(!channel.audible||!level)continue;
+   let l,r;
+   if(channel.id==='arp'){
+    l=(this.arpLeft||0)*level;r=(this.arpRight||0)*level;
+   }else{
+    const pan=clamp(p[channel.pan]+(channel.id==='ems'?this.emsInput('ems.panCV')*.1:0),-1,1);
+    const signal=s[channel.out]*level;
+    l=signal*Math.sqrt((1-pan)*.5);r=signal*Math.sqrt((1+pan)*.5);
+   }
+   channel.peak=Math.max(channel.peak,Math.abs(l),Math.abs(r));
+   busLeft+=l;busRight+=r;
+   l*=channel.monitor;r*=channel.monitor;left+=l;right+=r;
+   const rear=p[channel.rear],frontGain=Math.sqrt(1-rear),rearGain=Math.sqrt(rear);
+   this.last[3]+=l*frontGain;this.last[4]+=r*frontGain;
+   this.last[5]+=l*rearGain;this.last[6]+=r*rearGain;
+  }
+  s['bridge.mix']=(busLeft+busRight)*.7071;
+  this.last[0]=Math.tanh(left);this.last[1]=Math.tanh(right);this.last[2]=s['bridge.mic'];
+  for(let i=3;i<7;i++)this.last[i]=Math.tanh(this.last[i]);
  }
 }
 if(typeof AudioWorkletProcessor!=='undefined'){
  class Processor extends AudioWorkletProcessor{
-  constructor(){super();this.core=new ModularCore(sampleRate);this.peak=0;
+  constructor(){super();this.core=new ModularCore(sampleRate);this.peak=0;this.muted=[];this.sequenceFrame=null;
    this.runtime=new PerformanceRuntime(sampleRate,{voice:n=>n?this.core.on(n.note,n.velocity,n.retrigger,n.lower,n.upper):this.core.off(),partVoice:(id,n)=>this.core.partOn(id,n),parameter:(key,value)=>this.core.set(key?{[key]:value}:value)});this.performance=this.runtime.performance;
-   this.port.onmessage=({data:m})=>{this.runtime.message(m);if(m.type==='transport'&&m.action==='stop'){this.core.sequence.running=false;this.core.state.sequencer=false;}
-    if(m.type==='configure'){this.core.configure(m.state);this.runtime.configure(m.state);}
+   this.port.onmessage=({data:m})=>{
+    this.runtime.message(m);
+    if(m.type==='transport'&&m.action==='start'&&typeof m.sequence==='boolean'){
+     // Keep the voltage sequence silent during transport lookahead. Its
+     // free-running clock would otherwise fire a note before the first beat.
+     this.sequenceFrame=m.frame??currentFrame;
+     this.core.state.sequencer=m.sequence;
+     this.core.sequence.running=false;
+    }
+    if(m.type==='transport'&&m.action==='stop'){
+     this.sequenceFrame=null;this.core.sequence.running=false;this.core.state.sequencer=false;
+    }
+    if(m.type==='configure'){
+     this.core.configure(m.state);this.runtime.configure(m.state);
+     if(this.sequenceFrame!==null)this.core.sequence.running=false;
+    }
+    if(m.type==='monitor'){this.muted=m.muted;this.core.setMonitorMix(this.muted);}
     if(m.type==='sequence')this.core.sequence.command(m.action);
     if(m.type==='params'){this.core.set(m.values);for(const key of Object.keys(m.values))delete this.performance.values[key];}
-    if(m.type==='panic'){this.runtime.stop();const state=this.core.state;this.core=new ModularCore(sampleRate);state.sequencer=false;this.core.configure(state);}
+    if(m.type==='panic'){this.runtime.stop();const state=this.core.state;this.core=new ModularCore(sampleRate);state.sequencer=false;this.core.configure(state);this.core.setMonitorMix(this.muted);this.peak=0;this.sequenceFrame=null;}
    };
   }
-  process(inputs,outputs){const a=outputs[0],mic=inputs[0]?.[0];for(let i=0;i<a[0].length;i++){const click=this.runtime.tick(currentFrame+i);this.core.syncBeat=this.runtime.transport.running?this.runtime.transport.beat:null;const v=this.core.tick(mic?.[i]||0);a[0][i]=v[0];a[1][i]=v[1];outputs[1][0][i]=v[2];if(outputs[3])for(let c=0;c<4;c++)outputs[3][c][i]=v[c+3];if(outputs[2])outputs[2][0][i]=click;this.peak=Math.max(this.peak,Math.abs(v[0]),Math.abs(v[1]));}if(this.core.frame%2048===0){this.port.postMessage({peak:this.peak,mic:this.core.follow,step:this.core.step,bands:this.core.active.fx?Array.from(this.core.spectral.envelopes):[],signals:Object.fromEntries(['moog.env','buchla.function','ems.env','bridge.env'].map(k=>[k,this.core.signals[k]])),transport:{running:this.runtime.transport.running,beat:this.runtime.transport.beat},parts:Object.fromEntries(Object.entries(this.core.partNotes).map(([id,n])=>[id,{note:n.note,gate:n.gate}])),performance:{running:this.performance.running,position:this.performance.position||0,values:this.performance.values,notes:[...this.performance.held.values()].map(n=>n.note)}});this.peak=0;}return true;}
+  process(inputs,outputs){
+   const a=outputs[0],mic=inputs[0]?.[0];
+   for(let i=0;i<a[0].length;i++){
+    const click=this.runtime.tick(currentFrame+i);
+    if(this.sequenceFrame!==null&&currentFrame+i>=this.sequenceFrame){
+     this.sequenceFrame=null;
+     this.core.sequence.configure(this.core.state);
+    }
+    this.core.syncBeat=this.runtime.transport.running?this.runtime.transport.beat:null;
+    const v=this.core.tick(mic?.[i]||0);
+    a[0][i]=v[0];a[1][i]=v[1];outputs[1][0][i]=v[2];
+    if(outputs[3])for(let c=0;c<4;c++)outputs[3][c][i]=v[c+3];
+    if(outputs[2])outputs[2][0][i]=click;
+    this.peak=Math.max(this.peak,Math.abs(v[0]),Math.abs(v[1]));
+   }
+   if(this.core.frame%2048===0){
+    this.port.postMessage({
+     peak:this.peak,cabinetPeaks:this.core.takeCabinetPeaks(),mic:this.core.follow,step:this.core.step,
+     bands:this.core.active.fx?Array.from(this.core.spectral.envelopes):[],
+     signals:Object.fromEntries(['moog.env','buchla.function','ems.env','bridge.env'].map(k=>[k,this.core.previous[k]])),
+     transport:{running:this.runtime.transport.running,beat:this.runtime.transport.beat},
+     parts:Object.fromEntries(Object.entries(this.core.partNotes).map(([id,n])=>[id,{note:n.note,gate:n.gate}])),
+     performance:{running:this.performance.running,position:this.performance.position||0,values:this.performance.values,notes:[...this.performance.held.values()].map(n=>n.note)}
+    });this.peak=0;
+   }
+   return true;
+  }
 
  }
  registerProcessor('tonto-console',Processor);

@@ -57,10 +57,10 @@ export class PatchBay {
       if (this.gesture?.id === event.pointerId) this.cancel('Cable cancelled.');
     });
     document.addEventListener('pointerdown', event => {
-      if (this.pending && !event.target.closest('.jack')) this.cancel();
+      if (this.pending && !event.target.closest('.jack, .rack-nav, #finder')) this.cancel();
     });
     window.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && this.pending) {
+      if (event.key === 'Escape' && this.pending && !document.querySelector('dialog[open]')) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.cancel('Cable cancelled.');
